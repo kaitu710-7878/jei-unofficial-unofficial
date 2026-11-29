@@ -162,24 +162,6 @@ public final class BookmarkOverlayInputHandlers {
 			}
 
 			int mouseButton = input.getKey().getValue();
-			if (mouseButton == InputConstants.MOUSE_BUTTON_MIDDLE) {
-				Optional<Integer> pullGid = overlay.getTreeGroupIdUnderMouse(input.getMouseX(), input.getMouseY());
-				if (pullGid.isPresent()) {
-					if (!input.isSimulate()) {
-						mezz.jei.gui.tree.CraftingTreeScreen.open(screen, overlay.getBookmarkList(), pullGid.get());
-						playClickSound();
-					}
-					return Optional.of(this);
-				}
-				Optional<mezz.jei.gui.input.IClickableIngredientInternal<?>> clickedIng = overlay.getIngredientUnderMouse(input.getMouseX(), input.getMouseY()).findFirst();
-				if (clickedIng.isPresent()) {
-					if (!input.isSimulate()) {
-						mezz.jei.gui.tree.CraftingTreeScreen.openForIngredient(screen, overlay.getBookmarkList(), clickedIng.get().getTypedIngredient(), mezz.jei.common.Internal.getJeiRuntime().getIngredientManager(), forceNewTab);
-						playClickSound();
-					}
-					return Optional.of(this);
-				}
-			}
 
 			if (overlay.getScrollStepArea().contains(input.getMouseX(), input.getMouseY())) {
 				if (mouseButton != InputConstants.MOUSE_BUTTON_RIGHT) {

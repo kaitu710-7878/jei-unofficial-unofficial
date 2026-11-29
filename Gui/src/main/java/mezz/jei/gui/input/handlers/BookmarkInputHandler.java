@@ -124,8 +124,7 @@ public class BookmarkInputHandler implements IUserInputHandler {
 		boolean isTKey = input.getKey().getType() == com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM && input.getKey().getValue() == org.lwjgl.glfw.GLFW.GLFW_KEY_T;
 		boolean isTreeTrigger = input.is(keyBindings.getShowRecipeTree()) ||
 			input.is(keyBindings.getOpenCraftingTree()) ||
-			isTKey ||
-			(input.getKey().getType() == com.mojang.blaze3d.platform.InputConstants.Type.MOUSE && input.getKey().getValue() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_MIDDLE);
+			isTKey;
 		boolean forceNewTab = isTKey && net.minecraft.client.gui.screens.Screen.hasShiftDown();
 
 		if (isTreeTrigger) {
