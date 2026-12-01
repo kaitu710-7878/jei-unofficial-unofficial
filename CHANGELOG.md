@@ -15,6 +15,18 @@
 
 ---
 
+### [15.59.0.212-jeiuu.5] - 2026-12-01 (Release)
+#### 正式リリース (Release)
+- `5-beta1` 〜 `5-beta2` の不具合修正を統合した正式リリースです。
+  - **Sキーによるレシピゴーストオーバーレイの修正 (`BookmarkGhostOverlay`, `BookmarkGhostOverlayActivator`, `RecipeGhostOverlayInputHandler`)**:
+    - 通常インベントリ（`InventoryMenu`）を開いている状態でレシピを見ている際に、`S` キーのゴーストオーバーレイが機能しないよう完全に無効化しました。
+    - `RecipeTypes.CRAFTING` 以外のレシピカテゴリや、描画対象が空の場合にゴーストオーバーレイが誤作動しないよう制御を追加しました。
+    - 親画面（`AbstractContainerScreen`）の `guiLeft` / `guiTop` オフセットを反映するよう修正し、ゴーストアイテムが画面左上（ブックマーク欄付近）ではなくコンテナの正しいクラフトスロット位置に描画されるようにしました。
+  - **クラフトツリー開く操作の誤爆修正 (`BookmarkInputHandler`, `BookmarkOverlayInputHandlers`)**:
+    - クラフトツリーを開くためのハードコードされた中クリックトリガーを削除しました。
+
+---
+
 ### [15.59.0.212-jeiuu.4] - 2026-11-26 (Release)
 #### 正式リリース (Release)
 - `4-beta1` 〜 `4-beta37` にわたるクラフトツリー・レシピチェーンの大幅な機能強化、UI刷新、および各MOD互換性・安定性修正を統合した正式リリースです。
@@ -427,6 +439,18 @@ To clearly trace the upstream JEI / JEIU base version, this mod adopts the follo
 `[Upstream JEI Version]-jeiuu.[JEIUU Revision]` (e.g. `15.59.0.212-jeiuu.2`, `15.59.0.212-jeiuu.4-beta9`)
 - **Upstream JEI Version** (`15.59.0.212`): Preserves the exact upstream JEI / JEIU release version as a baseline mark.
 - **JEIUU Revision** (`jeiuu.4-beta9`): Distinguishes and tracks fixes, optimizations, and release types (Alpha/Beta/Release) specific to this fork.
+
+---
+
+### [15.59.0.212-jeiuu.5] - 2026-12-01 (Release)
+#### Release
+- Official release consolidating bug fixes from `5-beta1` through `5-beta2`:
+  - **Recipe Ghost Overlay (`S` Key) Fixes (`BookmarkGhostOverlay`, `BookmarkGhostOverlayActivator`, `RecipeGhostOverlayInputHandler`)**:
+    - Completely disabled `S`-key ghost overlay activation when viewing recipes from the player's normal inventory (`InventoryMenu`).
+    - Prevented ghost overlay activation for non-crafting recipe categories (`!RecipeTypes.CRAFTING`) and when no ghost entries can be placed.
+    - Resolved parent `AbstractContainerScreen` coordinates (`guiLeft` / `guiTop`) instead of menu-local `(0, 0)` coordinates so ghost items render over the actual crafting grid slots rather than the top-left bookmark area.
+  - **Crafting Tree Input Fix (`BookmarkInputHandler`, `BookmarkOverlayInputHandlers`)**:
+    - Removed the hardcoded middle-click trigger for opening the crafting tree.
 
 ---
 
