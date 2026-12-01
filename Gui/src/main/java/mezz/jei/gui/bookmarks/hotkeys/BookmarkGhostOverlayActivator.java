@@ -13,6 +13,7 @@ import mezz.jei.gui.recipes.RecipesGui;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.InventoryMenu;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -65,10 +66,22 @@ public final class BookmarkGhostOverlayActivator {
 	public static boolean activate(
 		UserInput input,
 		IRecipeLayoutDrawable<?> recipeLayout,
-		AbstractContainerScreen<?> containerScreen,
+		@Nullable AbstractContainerScreen<?> containerScreen,
+		Runnable onActivated
+	) {
+		return activate(input, recipeLayout, containerScreen, onActivated, OptionalInt.empty());
+	}
+
+	public static boolean activate(
+		UserInput input,
+		IRecipeLayoutDrawable<?> recipeLayout,
+		@Nullable AbstractContainerScreen<?> containerScreen,
 		Runnable onActivated,
 		OptionalInt bookmarkQuantity
 	) {
+		if (containerScreen == null) {
+			return false;
+		}
 		IConnectionToServer serverConnection = Internal.getServerConnection();
 		return activate(
 			input,
@@ -176,6 +189,10 @@ public final class BookmarkGhostOverlayActivator {
 			return fillCraftingGrid(input, recipeLayout, containerMenu, onActivated, bookmarkQuantity, hasControl, playClickSound, packetSender, hasServerSupport, targetSlots.size());
 		}
 
+		if (containerMenu instanceof InventoryMenu) {
+			return false;
+		}
+
 		BookmarkRecipeOverlayPlan plan = BookmarkRecipeOverlayPlan.fromHotkeyAction(
 				BookmarkHotkeyAction.OVERLAY_RECIPE,
 				OptionalInt.empty()
@@ -229,6 +246,19 @@ public final class BookmarkGhostOverlayActivator {
 			playClickSound.run();
 		}
 		return true;
+	}
+
+	public static @Nullable AbstractContainerScreen<?> getCurrentOrParentContainerScreen(Screen screen) {
+		if (screen instanceof AbstractContainerScreen<?> containerScreen) {
+			return containerScreen;
+		}
+		if (screen instanceof RecipesGui recipesGui) {
+			return recipesGui.getParentScreen()
+				.filter(AbstractContainerScreen.class::isInstance)
+				.map(AbstractContainerScreen.class::cast)
+				.orElse(null);
+		}
+		return null;
 	}
 
 	public static @Nullable AbstractContainerMenu getCurrentOrParentContainerMenu(Screen screen) {

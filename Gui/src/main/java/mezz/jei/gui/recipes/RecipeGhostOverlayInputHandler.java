@@ -6,7 +6,7 @@ import mezz.jei.gui.bookmarks.hotkeys.BookmarkGhostOverlayActivator;
 import mezz.jei.gui.input.IUserInputHandler;
 import mezz.jei.gui.input.UserInput;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
@@ -17,12 +17,12 @@ import java.util.function.Function;
 public class RecipeGhostOverlayInputHandler implements IUserInputHandler {
 	@FunctionalInterface
 	public interface Activator {
-		boolean activate(UserInput input, IRecipeLayoutDrawable<?> recipeLayout, @Nullable AbstractContainerMenu containerMenu, Runnable onActivated);
+		boolean activate(UserInput input, IRecipeLayoutDrawable<?> recipeLayout, @Nullable AbstractContainerScreen<?> containerScreen, Runnable onActivated);
 	}
 
 	private final IRecipeLayoutDrawable<?> recipeLayout;
 	private final BiPredicate<Double, Double> isMouseOver;
-	private final Function<Screen, @Nullable AbstractContainerMenu> parentContainerMenu;
+	private final Function<Screen, @Nullable AbstractContainerScreen<?>> parentContainerScreen;
 	private final Consumer<Screen> onActivated;
 	private final Activator activator;
 
@@ -30,7 +30,7 @@ public class RecipeGhostOverlayInputHandler implements IUserInputHandler {
 		this(
 			recipeLayout,
 			isMouseOver,
-			BookmarkGhostOverlayActivator::getCurrentOrParentContainerMenu,
+			BookmarkGhostOverlayActivator::getCurrentOrParentContainerScreen,
 			BookmarkGhostOverlayActivator::closeRecipeGui,
 			BookmarkGhostOverlayActivator::activate
 		);
@@ -39,13 +39,13 @@ public class RecipeGhostOverlayInputHandler implements IUserInputHandler {
 	public RecipeGhostOverlayInputHandler(
 		IRecipeLayoutDrawable<?> recipeLayout,
 		BiPredicate<Double, Double> isMouseOver,
-		Function<Screen, @Nullable AbstractContainerMenu> parentContainerMenu,
+		Function<Screen, @Nullable AbstractContainerScreen<?>> parentContainerScreen,
 		Consumer<Screen> onActivated,
 		Activator activator
 	) {
 		this.recipeLayout = recipeLayout;
 		this.isMouseOver = isMouseOver;
-		this.parentContainerMenu = parentContainerMenu;
+		this.parentContainerScreen = parentContainerScreen;
 		this.onActivated = onActivated;
 		this.activator = activator;
 	}
@@ -58,8 +58,8 @@ public class RecipeGhostOverlayInputHandler implements IUserInputHandler {
 			return Optional.empty();
 		}
 
-		AbstractContainerMenu containerMenu = parentContainerMenu.apply(screen);
-		if (activator.activate(input, recipeLayout, containerMenu, () -> onActivated.accept(screen))) {
+		AbstractContainerScreen<?> containerScreen = parentContainerScreen.apply(screen);
+		if (activator.activate(input, recipeLayout, containerScreen, () -> onActivated.accept(screen))) {
 			return Optional.of(this);
 		}
 		return Optional.empty();

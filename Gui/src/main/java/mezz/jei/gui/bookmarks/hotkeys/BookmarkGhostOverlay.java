@@ -8,6 +8,7 @@
  */
 package mezz.jei.gui.bookmarks.hotkeys;
 
+import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.recipe.RecipeIngredientRole;
@@ -33,6 +34,9 @@ public record BookmarkGhostOverlay(List<Entry> entries) {
 		List<TargetSlot> targetSlots
 	) {
 		Objects.requireNonNull(recipeLayout, "recipeLayout");
+		if (!RecipeTypes.CRAFTING.equals(recipeLayout.getRecipeCategory().getRecipeType())) {
+			return Optional.empty();
+		}
 		List<IRecipeSlotView> inputSlots = recipeLayout.getRecipeSlotsView()
 			.getSlotViews(RecipeIngredientRole.INPUT);
 		return create(plan, inputSlots, targetSlots);
@@ -66,6 +70,9 @@ public record BookmarkGhostOverlay(List<Entry> entries) {
 				.map(ItemStack::copy)
 				.map(stack -> new Entry(stack, targetSlot.x(), targetSlot.y()))
 				.ifPresent(entries::add);
+		}
+		if (entries.isEmpty()) {
+			return Optional.empty();
 		}
 		return Optional.of(new BookmarkGhostOverlay(entries));
 	}
