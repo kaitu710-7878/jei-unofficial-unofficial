@@ -1,6 +1,7 @@
 package mezz.jei.gui.tree;
 
 import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.common.Internal;
 import mezz.jei.common.util.BigIntMath;
 import mezz.jei.gui.bookmarks.BookmarkIngredientAmountResolver;
@@ -303,6 +304,34 @@ public final class TreeMath {
 		int depth,
 		String nodePath
 	) {
+		return buildNode(
+			key,
+			typedIngredient,
+			defaultRecipeUid,
+			defaultRecipeType,
+			baseOutputAmount,
+			inheritAmount,
+			requestedAmount,
+			visitedRecipes,
+			depth,
+			nodePath,
+			false
+		);
+	}
+
+	private @Nullable TreeSlot buildNode(
+		BookmarkIngredientKey key,
+		@Nullable ITypedIngredient<?> typedIngredient,
+		@Nullable ResourceLocation defaultRecipeUid,
+		@Nullable ResourceLocation defaultRecipeType,
+		BigInteger baseOutputAmount,
+		BigInteger inheritAmount,
+		BigInteger requestedAmount,
+		Set<VisitedNodeRecipe> visitedRecipes,
+		int depth,
+		String nodePath,
+		boolean forceNonConsumable
+	) {
 		if (isPathPruned(nodePath) || prunedKeys.contains(key)) {
 			return null;
 		}
@@ -364,7 +393,7 @@ public final class TreeMath {
 			usedStock,
 			remainingToCraft,
 			multiplier,
-			isNodeNonConsumable(key, typedIngredient)
+			forceNonConsumable || isNodeNonConsumable(key, typedIngredient)
 		);
 
 		node.setForceCraft(force);
@@ -389,8 +418,9 @@ public final class TreeMath {
 				if (isPathPruned(childPath) || isPathPruned(legacyIndexedPath) || prunedKeys.contains(sub.key())) {
 					continue;
 				}
-				// Non-consumable items (molds, circuits) stay fixed at base amount without multiplier
-				BigInteger subRequested = isNodeNonConsumable(sub.key(), sub.typedIngredient()) ? sub.amount() : sub.amount().multiply(multiplier);
+				// Non-consumable items (molds, circuits, compressor catalysts) stay fixed at base amount without multiplier
+				boolean childNonConsumable = sub.nonConsumable() || isNodeNonConsumable(sub.key(), sub.typedIngredient());
+				BigInteger subRequested = childNonConsumable ? sub.amount() : sub.amount().multiply(multiplier);
 
 				TreeSlot childSlot = buildNode(
 					sub.key(),
@@ -402,7 +432,8 @@ public final class TreeMath {
 					subRequested,
 					visitedRecipes,
 					depth + 1,
-					childPath
+					childPath,
+					childNonConsumable
 				);
 
 				if (childSlot != null) {
@@ -427,7 +458,7 @@ public final class TreeMath {
 					usedStock,
 					remainingToCraft,
 					BigInteger.ZERO,
-					isNodeNonConsumable(key, typedIngredient)
+					forceNonConsumable || isNodeNonConsumable(key, typedIngredient)
 				);
 				uncraftedNode.setForceCraft(force);
 				uncraftedNode.setManualAmountOverride(manualAmountOverrides.get(key));
@@ -446,7 +477,8 @@ public final class TreeMath {
 		@Nullable ITypedIngredient<?> typedIngredient,
 		BigInteger amount,
 		@Nullable ResourceLocation defaultRecipeUid,
-		@Nullable ResourceLocation recipeTypeUid
+		@Nullable ResourceLocation recipeTypeUid,
+		boolean nonConsumable
 	) {}
 
 	private List<RecipeChildIngredient> findRecipeInputs(
@@ -472,6 +504,7 @@ public final class TreeMath {
 					}
 					if (inKey != null && !prunedKeys.contains(inKey)) {
 						BigInteger count = meta.bigAmount().max(BigInteger.ONE);
+						boolean nonConsumable = meta.type().isNonConsumable() || nonConsumableKeys.contains(inKey);
 						RecipeChildIngredient existing = aggregated.get(inKey);
 						if (existing != null) {
 							aggregated.put(inKey, new RecipeChildIngredient(
@@ -479,7 +512,8 @@ public final class TreeMath {
 								existing.typedIngredient(),
 								existing.amount().add(count),
 								existing.defaultRecipeUid(),
-								existing.recipeTypeUid()
+								existing.recipeTypeUid(),
+								existing.nonConsumable() || nonConsumable
 							));
 						} else {
 							aggregated.put(inKey, new RecipeChildIngredient(
@@ -487,7 +521,8 @@ public final class TreeMath {
 								input.selectedIngredient() != null ? input.selectedIngredient() : inKey.typedIngredient(),
 								count,
 								manualRecipeOverrides.get(inKey),
-								meta.recipeTypeUid()
+								meta.recipeTypeUid(),
+								nonConsumable
 							));
 						}
 					}
@@ -506,20 +541,27 @@ public final class TreeMath {
 			if (effectiveInputs != null && !effectiveInputs.isEmpty()) {
 				Map<BookmarkIngredientKey, RecipeChildIngredient> aggregated = new LinkedHashMap<>();
 				ResourceLocation catUid = info != null ? info.categoryUid() : null;
-				for (ITypedIngredient<?> inIng : effectiveInputs) {
-					BookmarkIngredientKey inKey = BookmarkItemMetadataFactory.createPermutationKey(inIng, Internal.getJeiRuntime().getIngredientManager());
+				IIngredientManager ingredientManager = Internal.getJeiRuntime().getIngredientManager();
+				for (int i = 0; i < effectiveInputs.size(); i++) {
+					ITypedIngredient<?> inIng = effectiveInputs.get(i);
+					BookmarkIngredientKey inKey = BookmarkItemMetadataFactory.createPermutationKey(inIng, ingredientManager);
 					if (prunedKeys.contains(inKey)) {
 						continue;
 					}
 					RecipeChildIngredient existing = aggregated.get(inKey);
-					BigInteger count = BigInteger.valueOf(Math.max(1L, BookmarkIngredientAmountResolver.getAmount(inIng, Internal.getJeiRuntime().getIngredientManager())));
+					long resolvedAmt = info != null
+						? info.getInputAmount(i, ingredientManager)
+						: Math.max(1L, BookmarkIngredientAmountResolver.getAmount(inIng, ingredientManager));
+					boolean nonConsumable = info != null && info.isInputNonConsumable(i);
+					BigInteger count = BigInteger.valueOf(resolvedAmt);
 					if (existing != null) {
 						aggregated.put(inKey, new RecipeChildIngredient(
 							inKey,
 							existing.typedIngredient(),
 							existing.amount().add(count),
 							existing.defaultRecipeUid(),
-							existing.recipeTypeUid()
+							existing.recipeTypeUid(),
+							existing.nonConsumable() || nonConsumable
 						));
 					} else {
 						aggregated.put(inKey, new RecipeChildIngredient(
@@ -527,7 +569,8 @@ public final class TreeMath {
 							inIng,
 							count,
 							manualRecipeOverrides.get(inKey),
-							catUid
+							catUid,
+							nonConsumable
 						));
 					}
 				}
@@ -547,7 +590,8 @@ public final class TreeMath {
 								input.selectedIngredient() != null ? input.selectedIngredient() : inKey.typedIngredient(),
 								meta.bigAmount().max(BigInteger.ONE),
 								manualRecipeOverrides.get(inKey),
-								meta.recipeTypeUid()
+								meta.recipeTypeUid(),
+								meta.type().isNonConsumable() || nonConsumableKeys.contains(inKey)
 							));
 						}
 					}
@@ -581,7 +625,8 @@ public final class TreeMath {
 				child.typedIngredient(),
 				child.amount(),
 				defRecipe,
-				defType
+				defType,
+				child.nonConsumable()
 			));
 		}
 

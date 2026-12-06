@@ -9,6 +9,7 @@ import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.common.util.SaturatedMath;
+import mezz.jei.gui.compat.extendedcrafting.ExtendedCraftingCompressorCompat;
 import mezz.jei.gui.compat.gtm.GtmVirtualCircuitCompat;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -93,6 +94,8 @@ final class RecipeBookmarkEntryFactory {
 			}
 			return;
 		}
+		Optional<ExtendedCraftingCompressorCompat.CompressorRecipeData> compressorData =
+			ExtendedCraftingCompressorCompat.readCompressorRecipe(recipeLayout.getRecipe());
 		List<Optional<ITypedIngredient<?>>> selectedIngredients = new ArrayList<>(roleSlots.size());
 		Map<BookmarkIngredientKey, Long> selectedInputFactors = new HashMap<>();
 		for (int i = 0; i < roleSlots.size(); i++) {
@@ -101,20 +104,36 @@ final class RecipeBookmarkEntryFactory {
 				.flatMap(key -> getSelectedIngredient(slotView, key))
 				.or(() -> slotView.getAllIngredients().findFirst());
 			selectedIngredients.add(ingredient);
-			ingredient.ifPresent(selected -> selectedInputFactors.merge(
-				BookmarkItemMetadataFactory.createPermutationKey(selected, ingredientManager),
-				BookmarkIngredientAmountResolver.getAmount(selected, ingredientManager),
-				SaturatedMath::add
-			));
+			final int slotIndex = i;
+			ingredient.ifPresent(selected -> {
+				long slotAmount = BookmarkIngredientAmountResolver.getAmount(selected, ingredientManager);
+				if (compressorData.isPresent()) {
+					ExtendedCraftingCompressorCompat.CompressorRecipeData data = compressorData.get();
+					if (data.isCatalystSlot(slotIndex, selected)) {
+						slotAmount = 1L;
+					} else if (slotIndex == 0) {
+						slotAmount = data.inputCount();
+					}
+				}
+				selectedInputFactors.merge(
+					BookmarkItemMetadataFactory.createPermutationKey(selected, ingredientManager),
+					slotAmount,
+					SaturatedMath::add
+				);
+			});
 		}
 		for (int i = 0; i < roleSlots.size(); i++) {
 			IRecipeSlotView slotView = roleSlots.get(i);
 			Optional<ITypedIngredient<?>> ingredient = selectedIngredients.get(i);
 			BookmarkIngredientKey lockedInputPermutation = projection.selectedInputKey(i).orElse(null);
+			final int slotIndex = i;
 			ingredient
 				.map(selected -> {
 					BookmarkIngredientKey selectedKey = BookmarkItemMetadataFactory.createPermutationKey(selected, ingredientManager);
 					long factor = selectedInputFactors.get(selectedKey);
+					boolean compressorCatalyst = compressorData
+						.map(data -> data.isCatalystSlot(slotIndex, selected))
+						.orElse(false);
 					return createRecipeBookmarkWithFactor(
 						recipeLayout,
 						slotView,
@@ -124,7 +143,8 @@ final class RecipeBookmarkEntryFactory {
 						virtualInputs,
 						equalityScope,
 						lockedInputPermutation,
-						factor
+						factor,
+						compressorCatalyst
 					);
 				})
 				.ifPresent(entry -> addBookmarkIfAbsent(bookmarks, entry));
@@ -230,7 +250,8 @@ final class RecipeBookmarkEntryFactory {
 			virtualInputs,
 			equalityScope,
 			lockedInputPermutation,
-			factor
+			factor,
+			false
 		);
 	}
 
@@ -243,7 +264,8 @@ final class RecipeBookmarkEntryFactory {
 		GtmVirtualCircuitCompat.VirtualInputProjection virtualInputs,
 		Object equalityScope,
 		@Nullable BookmarkIngredientKey lockedInputPermutation,
-		long factor
+		long factor,
+		boolean forceNonConsumable
 	) {
 		IRecipeCategory<R> recipeCategory = recipeLayout.getRecipeCategory();
 		R recipe = recipeLayout.getRecipe();
@@ -259,7 +281,7 @@ final class RecipeBookmarkEntryFactory {
 			.map(GtmVirtualCircuitCompat.VirtualInput::ingredient)
 			.anyMatch(candidate -> sameIngredient(ingredient, candidate));
 		// 1.20.1 fork: enum value still named BookmarkItemType.NONCONSUMABLE (1.21.1 renamed to NONCONSUMABLE)
-		BookmarkItemType type = virtualInput ? BookmarkItemType.NONCONSUMABLE : BookmarkItemType.fromRecipeRole(role);
+		BookmarkItemType type = (virtualInput || forceNonConsumable) ? BookmarkItemType.NONCONSUMABLE : BookmarkItemType.fromRecipeRole(role);
 		BookmarkItemMetadata metadata = BookmarkItemMetadataFactory.createForRecipeSlotWithFactor(
 				BookmarkGroupManager.DEFAULT_GROUP_ID,
 				recipeCategory,

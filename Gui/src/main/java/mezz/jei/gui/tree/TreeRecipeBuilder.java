@@ -18,6 +18,7 @@ import mezz.jei.gui.bookmarks.BookmarkItemMetadata;
 import mezz.jei.gui.bookmarks.BookmarkItemMetadataFactory;
 import mezz.jei.gui.bookmarks.BookmarkItemType;
 import mezz.jei.gui.bookmarks.chain.RecipeChainInput;
+import mezz.jei.gui.compat.extendedcrafting.ExtendedCraftingCompressorCompat;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -48,15 +49,43 @@ public final class TreeRecipeBuilder {
 		ResourceLocation recipeUid,
 		ResourceLocation categoryUid,
 		List<ITypedIngredient<?>> inputs,
+		List<Long> inputAmounts,
+		List<Boolean> nonConsumableInputs,
 		List<ITypedIngredient<?>> outputs,
 		long outputFactor
 	) {
+		public RecipeInfo(
+			IRecipeCategory<T> category,
+			T recipe,
+			ResourceLocation recipeUid,
+			ResourceLocation categoryUid,
+			List<ITypedIngredient<?>> inputs,
+			List<ITypedIngredient<?>> outputs,
+			long outputFactor
+		) {
+			this(category, recipe, recipeUid, categoryUid, inputs, List.of(), List.of(), outputs, outputFactor);
+		}
+
+		public long getInputAmount(int index, IIngredientManager ingredientManager) {
+			if (index >= 0 && index < inputAmounts.size()) {
+				long override = inputAmounts.get(index);
+				if (override > 0) {
+					return override;
+				}
+			}
+			return Math.max(1L, BookmarkIngredientAmountResolver.getAmount(inputs.get(index), ingredientManager));
+		}
+
+		public boolean isInputNonConsumable(int index) {
+			return index >= 0 && index < nonConsumableInputs.size() && Boolean.TRUE.equals(nonConsumableInputs.get(index));
+		}
+
 		public RecipeInfo<T> withFactor(long factor) {
-			return new RecipeInfo<>(category, recipe, recipeUid, categoryUid, inputs, outputs, factor);
+			return new RecipeInfo<>(category, recipe, recipeUid, categoryUid, inputs, inputAmounts, nonConsumableInputs, outputs, factor);
 		}
 
 		public RecipeInfo<T> withInputs(List<ITypedIngredient<?>> customInputs) {
-			return new RecipeInfo<>(category, recipe, recipeUid, categoryUid, customInputs, outputs, outputFactor);
+			return new RecipeInfo<>(category, recipe, recipeUid, categoryUid, customInputs, inputAmounts, nonConsumableInputs, outputs, outputFactor);
 		}
 	}
 
@@ -260,12 +289,48 @@ public final class TreeRecipeBuilder {
 			factor = Math.max(1, BookmarkIngredientAmountResolver.getAmount(outputs.get(0), ingredientManager));
 		}
 
-		return new RecipeInfo<>(
+		return createRecipeInfo(
 			category,
 			recipe,
 			recipeUid,
 			category.getRecipeType().getUid(),
 			inputs,
+			outputs,
+			factor
+		);
+	}
+
+	private static <T> RecipeInfo<T> createRecipeInfo(
+		IRecipeCategory<T> category,
+		T recipe,
+		ResourceLocation recipeUid,
+		ResourceLocation categoryUid,
+		List<ITypedIngredient<?>> inputs,
+		List<ITypedIngredient<?>> outputs,
+		long factor
+	) {
+		Optional<ExtendedCraftingCompressorCompat.CompressorRecipeData> compressorData =
+			ExtendedCraftingCompressorCompat.readCompressorRecipe(recipe);
+		if (compressorData.isEmpty()) {
+			return new RecipeInfo<>(category, recipe, recipeUid, categoryUid, inputs, outputs, factor);
+		}
+		ExtendedCraftingCompressorCompat.CompressorRecipeData data = compressorData.get();
+		List<Long> inputAmounts = new ArrayList<>(inputs.size());
+		List<Boolean> nonConsumableInputs = new ArrayList<>(inputs.size());
+		for (int i = 0; i < inputs.size(); i++) {
+			ITypedIngredient<?> ing = inputs.get(i);
+			boolean catalyst = data.isCatalystSlot(i, ing);
+			nonConsumableInputs.add(catalyst);
+			inputAmounts.add(catalyst ? 1L : (i == 0 ? data.inputCount() : 0L));
+		}
+		return new RecipeInfo<>(
+			category,
+			recipe,
+			recipeUid,
+			categoryUid,
+			inputs,
+			List.copyOf(inputAmounts),
+			List.copyOf(nonConsumableInputs),
 			outputs,
 			factor
 		);
@@ -373,7 +438,7 @@ public final class TreeRecipeBuilder {
 				}
 			}
 
-			return new RecipeInfo<>(
+			return createRecipeInfo(
 				category,
 				recipe,
 				effectiveUid,
@@ -571,21 +636,27 @@ public final class TreeRecipeBuilder {
 			// Aggregate identical ingredient keys per recipe so slot counts are summed consistently
 			Map<BookmarkIngredientKey, Long> aggregatedAmounts = new LinkedHashMap<>();
 			Map<BookmarkIngredientKey, ITypedIngredient<?>> representativeIngredients = new LinkedHashMap<>();
+			Map<BookmarkIngredientKey, Boolean> nonConsumableFlags = new LinkedHashMap<>();
 
-			for (ITypedIngredient<?> inputIng : currentRecipe.inputs()) {
+			List<ITypedIngredient<?>> recipeInputs = currentRecipe.inputs();
+			for (int i = 0; i < recipeInputs.size(); i++) {
+				ITypedIngredient<?> inputIng = recipeInputs.get(i);
 				BookmarkIngredientKey inputKey = BookmarkItemMetadataFactory.createPermutationKey(inputIng, ingredientManager);
 				if (prunedKeys.contains(inputKey)) {
 					continue;
 				}
-				long amt = Math.max(1L, BookmarkIngredientAmountResolver.getAmount(inputIng, ingredientManager));
+				long amt = currentRecipe.getInputAmount(i, ingredientManager);
+				boolean nonConsumable = currentRecipe.isInputNonConsumable(i);
 				aggregatedAmounts.merge(inputKey, amt, Long::sum);
 				representativeIngredients.putIfAbsent(inputKey, inputIng);
+				nonConsumableFlags.merge(inputKey, nonConsumable, Boolean::logicalOr);
 			}
 
 			for (Map.Entry<BookmarkIngredientKey, Long> entry : aggregatedAmounts.entrySet()) {
 				BookmarkIngredientKey inputKey = entry.getKey();
 				long totalInputAmt = entry.getValue();
 				ITypedIngredient<?> inputIng = representativeIngredients.get(inputKey);
+				boolean isNonConsumable = Boolean.TRUE.equals(nonConsumableFlags.get(inputKey));
 
 				RecipeInfo<?> subRecipe = null;
 				if (!uncraftedKeys.contains(inputKey)) {
@@ -603,7 +674,7 @@ public final class TreeRecipeBuilder {
 
 				BookmarkItemMetadata rawMeta = new BookmarkItemMetadata(
 					-1,
-					BookmarkItemType.INGREDIENT,
+					isNonConsumable ? BookmarkItemType.NONCONSUMABLE : BookmarkItemType.INGREDIENT,
 					totalInputAmt,
 					1,
 					BookmarkItemMetadata.CHANCE_FULL,
