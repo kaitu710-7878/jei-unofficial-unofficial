@@ -10,11 +10,11 @@
 ### Overview
 **JEI Unofficial Unofficial (JEIUU)** is an unofficial fork of "JEI unofficial (JEIU)" by StardustMINUS, dedicated, updated, and optimized exclusively for **Minecraft 1.20.1 Minecraft Forge**.
 
-Preserving JEIU's philosophy of providing rich GTNH NEI-inspired conveniences on top of a lightweight, highly compatible JEI core without breaking baseline APIs, JEIUU delivers specialized Forge 1.20.1 bug fixes, arbitrary-precision `BigInteger` calculations, and an advanced multi-tab interactive Crafting Tree built on JEIU's foundation and enriched with practical features inspired by NEI for JEI.
+Preserving JEIU's philosophy of providing rich GTNH NEI-inspired conveniences on top of a lightweight, highly compatible JEI core without breaking baseline APIs, JEIUU delivers specialized Forge 1.20.1 bug fixes, arbitrary-precision `BigInteger` calculations, and an advanced multi-tab interactive Crafting Tree enhanced from JEIU's conventional Recipe Tree with practical features inspired by NEI for JEI.
 
 ### Features
 - **1.20.1 Forge Dedicated**: Cleaned from multi-loader toolchains and optimized strictly for Forge 1.20.1.
-- **Multi-Tab Interactive Crafting Tree (JEIU-Tree Foundation with NEI for JEI Enhancements)**:
+- **Multi-Tab Interactive Crafting Tree (Enhanced from JEIU's Conventional Recipe Tree)**:
   - **Multi-Tab Workspace (Up to 16 Tabs)**: Manage up to 16 independent crafting tree tabs simultaneously in the top tab bar, including multiple independent tabs for the same target item (e.g., comparing progression-unlocked recipes or alternate routes).
   - **Tab Context Menu & Safe Tab Limit Handling**: Right-click any tab to **Duplicate**, **Reset**, or **Close** it. When opening or duplicating a tree at the 16-tab limit, a warning dialog lets you choose which existing tab to delete (or cancel safely without losing any work).
   - **Improved Readability & Zoom Limits over JEIU**: Compared to the upstream JEIU (JEI unofficial), features enlarged `20×20` icons in `24×24` slots, always-visible `1` quantity labels, and zoom-scaled size limits for amount labels, collapse toggles, and branch lines so zoomed-out views remain clean and legible.
@@ -36,7 +36,7 @@ Preserving JEIU's philosophy of providing rich GTNH NEI-inspired conveniences on
 - **Dedicated Assets**: Bundles dedicated JEIUU mod icons.
 
 ### Crafting Tree (Recipe Tree) Guide & Usage
-Built upon the crafting tree foundation of JEIU (JEI unofficial), this feature incorporates practical workflow enhancements inspired by `NEI Features for JEI` and NEI-GTNH into an advanced, interactive crafting tree calculator.
+This feature is an enhanced and extended version of the conventional Recipe Tree in upstream JEIU (JEI unofficial), incorporating multi-tab management, NEI-inspired interactive editing (`NEI Features for JEI` / NEI-GTNH), `BigInteger` precision, and improved readability.
 
 #### 1. Opening & Managing Tabs
 - **`T` / `Shift + B`**: Hover over an item, bookmark, or group and press `T` or `Shift + B` to focus its existing crafting tree tab if already open, or create a new tab otherwise.
@@ -70,8 +70,8 @@ The expandable stats bar at the bottom provides a live breakdown of materials an
 - **Chain Export**: Click **Save** in the top toolbar to export the crafting tree into a JEI bookmark recipe chain group in bottom-up engineering order (raw materials first, final product last).
 
 ### Versioning Policy
-- **Naming Scheme**: `<Upstream-JEI-Version>-jeiuu.<JEIUU-Revision>` (e.g. `15.59.0.212-jeiuu.4`)
-  - **Upstream JEI Version**: Preserves the upstream base JEI/JEIU version (e.g., `15.59.0.212`).
+- **Naming Scheme**: `<Upstream-JEI-Version>-jeiuu.<JEIUU-Revision>` (e.g. `15.75.0.212-jeiuu.1`)
+  - **Upstream JEI Version**: Preserves the upstream base JEI/JEIU version (e.g., `15.75.0.212`).
   - **JEIUU Revision**: Tracks JEIUU-specific updates, bug fixes, and release types (Alpha/Beta/Release).
 
 ### Requests & Feedback
@@ -100,11 +100,11 @@ This project maintains a dual/multi-license structure:
 ### 概要
 **JEI Unofficial Unofficial (JEIUU)** は、StardustMINUS氏による「JEI unofficial (JEIU)」をベースに、**Minecraft 1.20.1 Minecraft Forge 専用** に特化・最適化・更新した非公式フォークMODです。
 
-互換性が高く軽量なJEIをベースにNEI-GTNH等の便利機能を追加したJEIUの設計思想を継承し、基礎となるJEIの仕様やAPIを破壊することなく、1.20.1 Forge環境に最適化されたアップデート・バグ修正・BigInteger拡張、そしてJEIUのツリー機能を基盤にNEI for JEI等の実用的な要素を融合・発展させた複数タブ対応の対話型クラフトツリー機能を提供します。
+互換性が高く軽量なJEIをベースにNEI-GTNH等の便利機能を追加したJEIUの設計思想を継承し、基礎となるJEIの仕様やAPIを破壊することなく、1.20.1 Forge環境に最適化されたアップデート・バグ修正・BigInteger拡張、そしてJEIU従来のレシピツリーを改良しNEI for JEI等の実用的な要素を融合・発展させた複数タブ対応の対話型クラフトツリー機能を提供します。
 
 ### 特徴
 - **Minecraft 1.20.1 Forge 専用設計**: 不要なマルチローダー依存性を排除し、ビルド構成および実行環境を軽量化。
-- **複数タブ対応の対話型クラフトツリー（JEIUツリー基盤 + NEI for JEI着想）**:
+- **複数タブ対応の対話型クラフトツリー（JEIU従来のレシピツリーを改良）**:
   - **マルチタブ管理（最大16タブ）**: 画面上部のタブバーで最大16個の独立したクラフトツリーを同時に管理可能。同一目標アイテムであっても複数タブを作成して進捗別のレシピ比較などができます。
   - **タブ右クリックメニューと上限保護**: タブを右クリックして **タブを複製**・**リセット**・**閉じる** を実行可能。16個の上限到達時に新規作成・複製を行う場合は、自動で古いタブを消さずに警告ダイアログを表示し、削除したい既存タブを指定して続行（またはキャンセル）できます。
   - **JEIUと比較して強化された視認性とズームリミット**: 本家JEIU（JEI unofficial）と比較して、`24×24` スロット・`20×20` アイコンへの大型化、数量 `1` の常時表示、画面縮小時に数量・折りたたみボタン・分岐線がアイコンを覆い隠さないサイズ制限を搭載し、視認性を大幅に向上させています。
@@ -124,6 +124,7 @@ This project maintains a dual/multi-license structure:
 - **専用アセット**: JEIUU専用のアイコンを同梱。
 
 ### クラフトツリー（レシピツリー）機能の使い方と詳細
+本機能は、本家JEIU（JEI unofficial）に従来実装されていたレシピツリーを改良・拡張したものです。複数タブ管理、NEI着想の対話型編集・並列計算、`BigInteger` 対応、視認性向上などを統合しています。
 
 #### 1. ツリーの起動とタブ操作
 - **`T` / `Shift + B`**: アイテムやブックマーク、グループ上で `T` または `Shift + B` を押すと、すでにそのアイテムのタブが開いていれば該当タブへ移動し、なければ新規タブを作成します（設定名: `key.jei.openCraftingTree` / `key.jei.showRecipeTree`）。
@@ -151,8 +152,8 @@ This project maintains a dual/multi-license structure:
 - **チェーンエクスポート（保存）**: 上部バーの「保存」ボタンで、ツリーをJEIブックマークのレシピチェーンとして原材料から最終製品への正しい順序で保存できます。
 
 ### バージョニング・更新方針
-- **表記形式**: `<上流JEIバージョン>-jeiuu.<JEIUUリビジョン>` (例: `15.59.0.212-jeiuu.4`)
-  - **上流JEIバージョン**: ベース元のJEI/JEIUバージョン（例: `15.59.0.212`）を保持。
+- **表記形式**: `<上流JEIバージョン>-jeiuu.<JEIUUリビジョン>` (例: `15.75.0.212-jeiuu.1`)
+  - **上流JEIバージョン**: ベース元のJEI/JEIUバージョン（例: `15.75.0.212`）を保持。
   - **JEIUUリビジョン**: 本フォーク独自で行われた機能追加・バグ修正・最適化の更新番号およびリリース種別（Alpha/Beta/Release）。
 
 ### リクエスト・フィードバックについて

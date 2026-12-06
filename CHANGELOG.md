@@ -15,10 +15,10 @@
 
 ---
 
-### [15.75.0.212-jeiuu.1-beta1] - 2026-12-06 (Beta)
-#### ベース更新・機能統合 (Base Update & Porting)
+### [15.75.0.212-jeiuu.1] - 2026-12-07 (Release)
+#### 正式リリース (Release)
 - **上流 JEIU ベースの更新 (`15.59.0.212` → `15.75.0.212`)**:
-  - 上流の最新機能（ブックマークチャプター、処理ステーション対応、厳密レシピリンク、検索・設定改善、MezzConfig 連携等）を取り込んだ上で、これまでの JEIUU 独自改良・修正をすべて再統合しました。
+  - 上流の最新機能（ブックマークチャプター、処理ステーション対応、厳密レシピリンク、検索・設定改善、MezzConfig 連携等）を取り込んだ上で、これまでの JEIUU 独自改良・修正（JEIU従来のレシピツリーを改良した対話型クラフトツリー、`BigInteger` 対応、各種互換・不具合修正）をすべて再統合しました。
   - 新しい入力システム (`IInputTarget` / `InputPhase`)、`TypedIngredientSerializer` のパッケージ移動、`bookmarkAmountFontScale` 設定等の上流変更に合わせて各ハンドラ・UI・テストを追従させました。
 
 ---
@@ -459,10 +459,10 @@ To clearly trace the upstream JEI / JEIU base version, this mod adopts the follo
 
 ---
 
-### [15.75.0.212-jeiuu.1-beta1] - 2026-12-06 (Beta)
-#### Base Update & Porting
+### [15.75.0.212-jeiuu.1] - 2026-12-07 (Release)
+#### Release
 - **Updated Upstream JEIU Base (`15.59.0.212` → `15.75.0.212`)**:
-  - Re-based onto upstream JEIU `15.75.0.212` (including bookmark chapters, processing station crafting, exact recipe links, search/config improvements, and MezzConfig integration) and re-integrated all JEIUU enhancements and fixes.
+  - Re-based onto upstream JEIU `15.75.0.212` (including bookmark chapters, processing station crafting, exact recipe links, search/config improvements, and MezzConfig integration) and re-integrated all JEIUU enhancements and fixes (including the interactive Crafting Tree enhanced from JEIU's conventional Recipe Tree, `BigInteger` precision, and compatibility/bug fixes).
   - Adapted JEIUU input handlers, UI rendering, and unit tests to upstream API changes (`IInputTarget` / `InputPhase`, `TypedIngredientSerializer` package move, and `bookmarkAmountFontScale` integration).
 
 ---
