@@ -15,6 +15,15 @@
 
 ---
 
+### [15.59.0.212-jeiuu.6] - 2026-12-06 (Release)
+#### 正式リリース (Release)
+- `6-beta1` の Extended Crafting コンプレッサー（シンギュラリティ）レシピ対応を統合した正式リリースです。
+  - **Extended Crafting Quantum Compressor（シンギュラリティ）対応 (`ExtendedCraftingCompressorCompat`, `TreeRecipeBuilder`, `TreeMath`, `RecipeBookmarkEntryFactory`)**:
+    - `ICompressorRecipe` からリフレクション経由で圧縮必要個数（`getInputCount()`）と触媒（`getCatalyst()`）を読み取り、JEIスロット上で1個表示になっている圧縮素材の要求数を正しい圧縮個数へ反映・スケーリングできるようにしました。
+    - 触媒アイテムを非消費（`NONCONSUMABLE` / `isContainerItem`）として扱い、AE2 金型と同様に目標個数を増やしても 1 個要求に固定されるよう対応しました。
+
+---
+
 ### [15.59.0.212-jeiuu.5] - 2026-12-01 (Release)
 #### 正式リリース (Release)
 - `5-beta1` 〜 `5-beta2` の不具合修正を統合した正式リリースです。
@@ -439,6 +448,15 @@ To clearly trace the upstream JEI / JEIU base version, this mod adopts the follo
 `[Upstream JEI Version]-jeiuu.[JEIUU Revision]` (e.g. `15.59.0.212-jeiuu.2`, `15.59.0.212-jeiuu.4-beta9`)
 - **Upstream JEI Version** (`15.59.0.212`): Preserves the exact upstream JEI / JEIU release version as a baseline mark.
 - **JEIUU Revision** (`jeiuu.4-beta9`): Distinguishes and tracks fixes, optimizations, and release types (Alpha/Beta/Release) specific to this fork.
+
+---
+
+### [15.59.0.212-jeiuu.6] - 2026-12-06 (Release)
+#### Release
+- Official release integrating Extended Crafting Quantum Compressor (Singularity) recipe support from `6-beta1`:
+  - **Extended Crafting Quantum Compressor Support (`ExtendedCraftingCompressorCompat`, `TreeRecipeBuilder`, `TreeMath`, `RecipeBookmarkEntryFactory`)**:
+    - Reads `getInputCount()` and `getCatalyst()` from `ICompressorRecipe` via reflection so crafting trees and bookmark chains reflect and scale the true required compression material count instead of the single displayed slot item.
+    - Marks the compressor catalyst slot as non-consumable (`NONCONSUMABLE` / `isContainerItem`), keeping its requirement fixed at `1` across target quantity scaling like AE2 inscriber presses.
 
 ---
 
