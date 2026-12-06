@@ -1,6 +1,7 @@
 package mezz.jei.gui.ghost;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import mezz.jei.api.ingredients.rendering.IIngredientRenderContext;
 import mezz.jei.api.gui.handlers.IGhostIngredientHandler;
 import mezz.jei.api.gui.handlers.IGhostIngredientHandler.Target;
 import mezz.jei.api.ingredients.IIngredientRenderer;
@@ -9,10 +10,10 @@ import mezz.jei.common.Internal;
 import mezz.jei.common.config.IClientConfig;
 import mezz.jei.common.gui.JeiGuiColors;
 import mezz.jei.common.gui.JeiGuiColors.GuiColor;
+import mezz.jei.common.input.UserInput;
 import mezz.jei.common.util.ImmutableRect2i;
 import mezz.jei.common.util.MathUtil;
 import mezz.jei.common.util.SafeIngredientUtil;
-import mezz.jei.gui.input.UserInput;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.client.renderer.RenderType;
@@ -43,7 +44,7 @@ public class GhostIngredientDrag<T> {
 		this.origin = origin;
 		this.mouseStartX = mouseX;
 		this.mouseStartY = mouseY;
-		IClientConfig clientConfig = Internal.getJeiClientConfigs().getClientConfig();
+		IClientConfig clientConfig = Internal.getClientConfigs().getClientConfig();
 		this.dragCanStartTime = System.currentTimeMillis() + clientConfig.getDragDelayMs();
 	}
 
@@ -85,7 +86,7 @@ public class GhostIngredientDrag<T> {
 			return;
 		}
 
-		SafeIngredientUtil.render(guiGraphics, ingredientRenderer, ingredient, mouseX - 8, mouseY - 8);
+		SafeIngredientUtil.render(guiGraphics, ingredientRenderer, ingredient, mouseX - 8, mouseY - 8, IIngredientRenderContext.INGREDIENT);
 	}
 
 	public static void drawTargets(GuiGraphics guiGraphics, int mouseX, int mouseY, List<Rect2i> targetAreas) {
@@ -109,7 +110,7 @@ public class GhostIngredientDrag<T> {
 		RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
 	}
 
-	public boolean onClick(UserInput input) {
+	public boolean complete(UserInput input) {
 		if (!canStart(this, input.getMouseX(), input.getMouseY())) {
 			return false;
 		}
@@ -118,17 +119,13 @@ public class GhostIngredientDrag<T> {
 			for (Target<T> target : data.targets) {
 				Rect2i area = target.getArea();
 				if (MathUtil.contains(area, input.getMouseX(), input.getMouseY())) {
-					if (!input.isSimulate()) {
-						target.accept(ingredient.getIngredient());
-						data.handler.onComplete();
-					}
+					target.accept(ingredient.getIngredient());
+					data.handler.onComplete();
 					return true;
 				}
 			}
 
-			if (!input.isSimulate()) {
-				data.handler.onComplete();
-			}
+			data.handler.onComplete();
 		}
 		return false;
 	}

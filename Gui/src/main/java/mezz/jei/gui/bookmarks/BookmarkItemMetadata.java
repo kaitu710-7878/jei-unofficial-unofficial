@@ -10,9 +10,9 @@ package mezz.jei.gui.bookmarks;
 
 import mezz.jei.common.util.BigIntMath;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.LinkedHashSet;

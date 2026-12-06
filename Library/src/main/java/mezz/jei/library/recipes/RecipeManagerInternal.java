@@ -1,7 +1,10 @@
 package mezz.jei.library.recipes;
 
+import mezz.jei.api.ingredients.IIngredientSupplier;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableListMultimap;
+import mezz.jei.library.ingredients.RecipeIngredientSupplier;
+import mezz.jei.library.ingredients.RecipeIngredientSupplier.FocusLink;
 import mezz.jei.api.gui.builder.IIngredientAcceptor;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.ingredients.subtypes.UidContext;
@@ -16,7 +19,7 @@ import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IIngredientVisibility;
 import mezz.jei.common.util.ErrorUtil;
 import mezz.jei.library.config.RecipeCategorySortingConfig;
-import mezz.jei.library.ingredients.IIngredientSupplier;
+import mezz.jei.library.config.RecipeCategorySortingConfig.Snapshot;
 import mezz.jei.library.ingredients.SimpleIngredientAcceptor;
 import mezz.jei.library.recipes.collect.RecipeMap;
 import mezz.jei.library.recipes.collect.RecipeTypeData;
@@ -33,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -51,8 +55,18 @@ public class RecipeManagerInternal implements IIngredientVisibility.IListener {
 	private final EnumMap<RecipeIngredientRole, RecipeMap> recipeMaps;
 	private final PluginManager pluginManager;
 	private final Set<RecipeType<?>> hiddenRecipeTypes = new HashSet<>();
+	private final RecipeMaterialCache recipeMaterialCache = new RecipeMaterialCache();
 	private final IIngredientVisibility ingredientVisibility;
 	private ImmutableListMultimap<RecipeType<?>, IRecipeCategoryDecorator<?>> recipeCategoryDecorators;
+	private final RecipeCategorySortingConfig recipeCategorySortingConfig;
+	private final List<RecipeType<?>> recipeTypes;
+	@Nullable
+	private Snapshot recipeCategorySortingSnapshot;
+	private final Runnable removeRecipeCategorySortingConfigChangeListener;
+
+	private long visibilityRevision;
+	private final java.util.Map<RecipeType<?>, VisibleRecipes<?>> visibleLists = new java.util.HashMap<>();
+	private record VisibleRecipes<T>(List<T> visible, Set<T> registered) {}
 
 	@Nullable
 	@Unmodifiable
@@ -71,18 +85,22 @@ public class RecipeManagerInternal implements IIngredientVisibility.IListener {
 		this.ingredientManager = ingredientManager;
 		this.ingredientVisibility = ingredientVisibility;
 		this.ingredientVisibility.registerListener(this);
+		this.recipeCategorySortingConfig = recipeCategorySortingConfig;
+		this.removeRecipeCategorySortingConfigChangeListener = this.recipeCategorySortingConfig.addChangeListener(
+			this::onRecipeCategorySortingConfigChanged
+		);
 
-		Collection<RecipeType<?>> recipeTypes = recipeCategories.stream()
+		this.recipeTypes = recipeCategories.stream()
 			.<RecipeType<?>>map(IRecipeCategory::getRecipeType)
 			.toList();
-		Comparator<RecipeType<?>> recipeTypeComparator = recipeCategorySortingConfig.getComparator(recipeTypes);
 
 		this.recipeMaps = new EnumMap<>(RecipeIngredientRole.class);
-		for (RecipeIngredientRole role : RecipeIngredientRole.values()) {
-			RecipeMap recipeMap = new RecipeMap(recipeTypeComparator, ingredientManager, role);
+		for (RecipeIngredientRole role : EnumSet.of(RecipeIngredientRole.INPUT, RecipeIngredientRole.OUTPUT, RecipeIngredientRole.CATALYST)) {
+			RecipeMap recipeMap = new RecipeMap(ingredientManager, role);
 			this.recipeMaps.put(role, recipeMap);
 		}
 
+		Comparator<RecipeType<?>> recipeTypeComparator = (first, second) -> getRecipeCategorySortingSnapshot().getComparator().compare(first, second);
 		this.recipeCategoryComparator = Comparator.comparing(IRecipeCategory::getRecipeType, recipeTypeComparator);
 		this.recipeCategories = recipeCategories.stream()
 			.sorted(this.recipeCategoryComparator)
@@ -125,7 +143,9 @@ public class RecipeManagerInternal implements IIngredientVisibility.IListener {
 
 		List<T> addedRecipes = new ArrayList<>(recipes.size());
 		for (T recipe : recipes) {
-			if (addRecipe(recipeCategory, recipe, hiddenRecipes)) {
+			RecipeIngredientSupplier ingredientSupplier = addRecipe(recipeCategory, recipe, hiddenRecipes);
+			if (ingredientSupplier != null) {
+				recipeTypeData.addFocusLinks(recipe, ingredientSupplier.getFocusLinks());
 				addedRecipes.add(recipe);
 			}
 		}
@@ -133,46 +153,80 @@ public class RecipeManagerInternal implements IIngredientVisibility.IListener {
 		if (!addedRecipes.isEmpty()) {
 			recipeTypeData.addRecipes(addedRecipes);
 			recipeCategoriesVisibleCache = null;
+			visibleLists.clear();
 		}
 	}
 
-	private <T> boolean addRecipe(IRecipeCategory<T> recipeCategory, T recipe, Set<T> hiddenRecipes) {
+	private <T> @Nullable RecipeIngredientSupplier addRecipe(IRecipeCategory<T> recipeCategory, T recipe, Set<T> hiddenRecipes) {
+		recipeMaterialCache.invalidate(recipeCategory, recipe);
 		RecipeType<T> recipeType = recipeCategory.getRecipeType();
 		if (hiddenRecipes.contains(recipe)) {
 			if (LOGGER.isDebugEnabled()) {
 				String recipeInfo = RecipeDebugUtil.getDebugInfoFromRecipe(recipe, recipeCategory, ingredientManager);
 				LOGGER.debug("Recipe not added because it is hidden: {}", recipeInfo);
 			}
-			return false;
+			return null;
 		}
 		if (!recipeCategory.isHandled(recipe)) {
 			if (LOGGER.isDebugEnabled()) {
 				String recipeInfo = RecipeDebugUtil.getDebugInfoFromRecipe(recipe, recipeCategory, ingredientManager);
 				LOGGER.debug("Recipe not added because the recipe category cannot handle it: {}", recipeInfo);
 			}
-			return false;
+			return null;
 		}
-		IIngredientSupplier ingredientSupplier = IngredientSupplierHelper.getIngredientSupplier(recipe, recipeCategory, ingredientManager);
-		if (ingredientSupplier == null) {
-			return false;
-		}
+		IngredientSupplierHelper.Extraction extraction = IngredientSupplierHelper.extractIngredients(recipe, recipeCategory, ingredientManager, recipeMaps.keySet());
+		RecipeIngredientSupplier ingredientSupplier = extraction.supplier();
 
 		try {
 			for (RecipeMap recipeMap : recipeMaps.values()) {
 				recipeMap.addRecipe(recipeType, recipe, ingredientSupplier);
 			}
-			return true;
+			if (extraction.complete()) {
+				recipeMaterialCache.register(recipeCategory, recipe, ingredientSupplier, recipeMaps.keySet());
+			}
+			return ingredientSupplier;
 		} catch (RuntimeException | LinkageError e) {
 			String recipeInfo = RecipeDebugUtil.getDebugInfoFromRecipe(recipe, recipeCategory, ingredientManager);
 			LOGGER.error("Found a broken recipe, failed to addRecipe: {}\n", recipeInfo, e);
-			return false;
+			return null;
 		}
+	}
+
+	public <T> IIngredientSupplier getRecipeIngredients(IRecipeCategory<T> category, T recipe) {
+		return getRecipeIngredients(category, recipe, EnumSet.allOf(RecipeIngredientRole.class));
+	}
+
+	public <T> IIngredientSupplier getRecipeIngredients(IRecipeCategory<T> category, T recipe, Set<RecipeIngredientRole> roles) {
+		return recipeMaterialCache.getIngredients(category, recipe, ingredientManager, roles);
+	}
+
+	long getRecipeVisibilityRevision() { return visibilityRevision; }
+
+	List<IRecipeCategory<?>> getRegisteredCategories() {
+		return recipeCategories;
+	}
+
+	int getRegisteredRecipeCount(IRecipeCategory<?> category) {
+		return recipeTypeDataMap.get(category.getRecipeType()).getRecipeCount();
+	}
+
+	<T> List<T> getRegisteredRecipes(IRecipeCategory<T> category, int minimumSize) {
+		return recipeTypeDataMap.get(category.getRecipeType()).snapshotRecipes(minimumSize);
+	}
+
+	RecipeMaterialCache materialCache() {
+		return recipeMaterialCache;
+	}
+
+	public void invalidateRecipeMaterials() {
+		recipeMaterialCache.invalidateAll();
+		visibleLists.clear();
 	}
 
 	public boolean isCategoryHidden(IRecipeCategory<?> recipeCategory, IFocusGroup focuses) {
 		// hide the category if it has been explicitly hidden
 		RecipeType<?> recipeType = recipeCategory.getRecipeType();
-		if (hiddenRecipeTypes.contains(recipeType)) {
+		if (isRecipeTypeHidden(recipeType)) {
 			return true;
 		}
 
@@ -248,9 +302,84 @@ public class RecipeManagerInternal implements IIngredientVisibility.IListener {
 		return categoryStream.sorted(this.recipeCategoryComparator);
 	}
 
+	@SuppressWarnings("unchecked")
+	<T> List<T> getVisibleRecipes(IRecipeCategory<T> category) {
+		var type = category.getRecipeType();
+		if (isRecipeTypeHidden(type))
+			return List.of();
+		var data = recipeTypeDataMap.get(type);
+		var focuses = mezz.jei.library.focus.FocusGroup.EMPTY;
+		var cached = (VisibleRecipes<T>) visibleLists.computeIfAbsent(type, ignored -> {
+			var seen = new java.util.HashSet<T>();
+			var visible = new ArrayList<T>();
+			for (T recipe : data.getRecipes()) {
+				if (seen.add(recipe) && !data.getHiddenRecipes().contains(recipe) && isRecipeVisible(data, recipe, focuses))
+					visible.add(recipe);
+			}
+			return new VisibleRecipes<>(List.copyOf(visible), seen);
+		});
+		var extra = pluginManager.getAdditionalRecipes(category)
+			.filter(recipe -> !cached.registered.contains(recipe)).distinct()
+			.filter(recipe -> !data.getHiddenRecipes().contains(recipe) && isRecipeVisible(data, recipe, focuses)).toList();
+		if (extra.isEmpty())
+			return cached.visible;
+		var result = new ArrayList<>(cached.visible);
+		result.addAll(extra);
+		return List.copyOf(result);
+	}
+
 	public <T> Stream<T> getRecipesStream(RecipeType<T> recipeType, IFocusGroup focuses, boolean includeHidden) {
+		if (!includeHidden && isRecipeTypeHidden(recipeType)) {
+			return Stream.empty();
+		}
 		RecipeTypeData<T> recipeTypeData = this.recipeTypeDataMap.get(recipeType);
-		return this.pluginManager.getRecipes(recipeTypeData, focuses, includeHidden);
+		Stream<T> recipes = this.pluginManager.getRecipes(recipeTypeData, focuses, includeHidden);
+		if (!includeHidden) {
+			recipes = recipes.filter(recipe -> isRecipeVisible(recipeTypeData, recipe, focuses));
+		}
+		return recipes;
+	}
+
+	public <T> boolean isRecipeVisible(IRecipeCategory<T> recipeCategory, T recipe, IFocusGroup focuses) {
+		RecipeTypeData<T> recipeTypeData = this.recipeTypeDataMap.get(recipeCategory.getRecipeType());
+		if (recipeTypeData.getHiddenRecipes().contains(recipe)) {
+			return false;
+		}
+		return isRecipeVisible(recipeTypeData, recipe, focuses);
+	}
+
+	private <T> boolean isRecipeVisible(RecipeTypeData<T> recipeTypeData, T recipe, IFocusGroup focuses) {
+		List<FocusLink> focusLinks = getFocusLinks(recipeTypeData, recipe);
+		for (FocusLink focusLink : focusLinks) {
+			if (focuses.isEmpty()) {
+				if (!focusLink.hasVisibleCombination(ingredient -> ingredientVisibility.isIngredientVisible(ingredient, UidContext.Recipe)))
+					return false;
+				continue;
+			}
+			Set<Integer> visibleIndexes = focusLink.getVisibleIngredientIndexes(
+				focuses,
+				ingredientManager,
+				ingredient -> ingredientVisibility.isIngredientVisible(ingredient, UidContext.Recipe)
+			);
+			if (visibleIndexes == null) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private <T> List<FocusLink> getFocusLinks(RecipeTypeData<T> recipeTypeData, T recipe) {
+		List<FocusLink> focusLinks = recipeTypeData.getFocusLinks(recipe);
+		if (focusLinks != null) {
+			return focusLinks;
+		}
+		RecipeIngredientSupplier ingredientSupplier = IngredientSupplierHelper.getIngredientSupplier(
+			recipe,
+			recipeTypeData.getRecipeCategory(),
+			ingredientManager,
+			recipeMaps.keySet()
+		);
+		return ingredientSupplier.getFocusLinks();
 	}
 
 	public <T> Stream<Consumer<IIngredientAcceptor<?>>> getRecipeCatalystGroups(RecipeType<T> recipeType, boolean includeHidden) {
@@ -287,7 +416,9 @@ public class RecipeManagerInternal implements IIngredientVisibility.IListener {
 
 	@Override
 	public <V> void onIngredientVisibilityChanged(ITypedIngredient<V> ingredient, boolean visible) {
+		visibilityRevision++;
 		recipeCategoriesVisibleCache = null;
+		visibleLists.clear();
 	}
 
 	@Override
@@ -297,33 +428,71 @@ public class RecipeManagerInternal implements IIngredientVisibility.IListener {
 		boolean visible
 	) {
 		if (contexts.contains(UidContext.Recipe)) {
+			visibilityRevision++;
 			recipeCategoriesVisibleCache = null;
+			visibleLists.clear();
 		}
+	}
+
+	private boolean isRecipeTypeHidden(RecipeType<?> recipeType) {
+		return hiddenRecipeTypes.contains(recipeType) ||
+			!getRecipeCategorySortingSnapshot().isVisible(recipeType);
+	}
+
+	private Snapshot getRecipeCategorySortingSnapshot() {
+		if (recipeCategorySortingSnapshot == null) {
+			recipeCategorySortingSnapshot = recipeCategorySortingConfig.getSnapshot(recipeTypes);
+		}
+		return recipeCategorySortingSnapshot;
+	}
+
+	private void onRecipeCategorySortingConfigChanged() {
+		visibilityRevision++;
+		recipeCategorySortingSnapshot = null;
+		recipeCategoriesVisibleCache = null;
+		visibleLists.clear();
+	}
+
+	public void onRuntimeStopped() {
+		recipeMaterialCache.invalidateAll();
+		removeRecipeCategorySortingConfigChangeListener.run();
+		recipeMaterialCache.clear();
+		visibleLists.clear();
 	}
 
 	public <T> void hideRecipes(RecipeType<T> recipeType, Collection<T> recipes) {
 		RecipeTypeData<T> recipeTypeData = recipeTypeDataMap.get(recipeType);
 		Set<T> hiddenRecipes = recipeTypeData.getHiddenRecipes();
 		hiddenRecipes.addAll(recipes);
+		for (T recipe : recipes)
+			recipeMaterialCache.invalidate(recipeTypeData.getRecipeCategory(), recipe);
 		recipeCategoriesVisibleCache = null;
+		visibleLists.clear();
 	}
 
 	public <T> void unhideRecipes(RecipeType<T> recipeType, Collection<T> recipes) {
 		RecipeTypeData<T> recipeTypeData = recipeTypeDataMap.get(recipeType);
 		Set<T> hiddenRecipes = recipeTypeData.getHiddenRecipes();
 		hiddenRecipes.removeAll(recipes);
+		for (T recipe : recipes)
+			recipeMaterialCache.invalidate(recipeTypeData.getRecipeCategory(), recipe);
 		recipeCategoriesVisibleCache = null;
+		visibleLists.clear();
 	}
 
 	public void hideRecipeCategory(RecipeType<?> recipeType) {
-		hiddenRecipeTypes.add(recipeType);
+		if (hiddenRecipeTypes.add(recipeType))
+			recipeMaterialCache.categoryVisibilityChanged();
 		recipeCategoriesVisibleCache = null;
+		visibleLists.clear();
 	}
 
 	public void unhideRecipeCategory(RecipeType<?> recipeType) {
 		recipeTypeDataMap.validate(recipeType);
-		hiddenRecipeTypes.remove(recipeType);
+		if (hiddenRecipeTypes.remove(recipeType))
+			recipeMaterialCache.categoryVisibilityChanged();
 		recipeCategoriesVisibleCache = null;
+		visibleLists.clear();
 	}
 
 	public <T> Optional<RecipeType<T>> getRecipeType(ResourceLocation recipeUid, Class<? extends T> recipeClass) {
@@ -347,6 +516,6 @@ public class RecipeManagerInternal implements IIngredientVisibility.IListener {
 
 	public boolean isRecipeCatalyst(RecipeType<?> recipeType, IFocus<?> focus) {
 		RecipeMap recipeMap = recipeMaps.get(focus.getRole());
-		return recipeMap.isCatalystForRecipeCategory(recipeType, focus.getTypedValue());
+		return recipeMap != null && recipeMap.isCatalystForRecipeCategory(recipeType, focus.getTypedValue());
 	}
 }

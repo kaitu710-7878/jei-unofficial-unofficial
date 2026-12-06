@@ -18,6 +18,7 @@ pluginManagement {
 				includeModule("net.mezzdev.gradle", "JavaFormatting")
 			}
 		}
+		exclusiveMaven("https://maven.fabricmc.net/", "net.fabricmc", "fabric-loom")
 		exclusiveMaven("https://maven.neoforged.net/releases", "net.neoforged", "codechicken", "net.covers1624")
 		maven("https://repo.spongepowered.org/repository/maven-public/") {
 			content {

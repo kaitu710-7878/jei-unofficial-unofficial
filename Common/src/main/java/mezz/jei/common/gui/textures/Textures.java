@@ -30,6 +30,7 @@ public class Textures {
 	private final DrawableNineSliceTexture interactiveIngredientTooltipBackground;
 	private final DrawableNineSliceTexture recipePreviewBackground;
 	private final DrawableNineSliceTexture searchBackground;
+	private final DrawableNineSliceTexture completionOverlayBackground;
 	private final DrawableNineSliceTexture scrollbarBackground;
 	private final DrawableNineSliceTexture scrollbarMarker;
 	private final DrawableNineSliceTexture exclusionAreaShadow;
@@ -44,8 +45,6 @@ public class Textures {
 	private final IDrawableStatic configButtonCheatIcon;
 	private final IDrawableStatic bookmarkButtonDisabledIcon;
 	private final IDrawableStatic bookmarkButtonEnabledIcon;
-	private final IDrawableStatic favoriteButtonDisabledIcon;
-	private final IDrawableStatic favoriteButtonEnabledIcon;
 	private final IDrawableStatic historyButtonDisabledIcon;
 	private final IDrawableStatic historyButtonEnabledICon;
 	private final IDrawableStatic infoIcon;
@@ -101,14 +100,15 @@ public class Textures {
 		this.searchBackground = createNineSliceGuiSprite("search_background", 20, 20, 6, 6, 6, 6);
 		this.scrollbarBackground = createNineSliceGuiSprite("scrollbar_background", 14, 50, 6, 6, 6, 6);
 		this.scrollbarMarker = createNineSliceGuiSprite("scrollbar_marker", 12, 15, 2, 2, 2, 1);
-		this.exclusionAreaShadow = createNineSliceGuiSprite("exclusion_area_shadow", 16, 16, 4, 4, 4, 4);
 		this.catalystTab = createNineSliceGuiSprite("catalyst_tab", 28, 28, 8, 9, 8, 8);
 		this.recipeOptionsTab = createNineSliceGuiSprite("recipe_options_tab", 28, 28, 8, 9, 8, 8);
 		this.recipeArrow = createGuiSprite("recipe_arrow", 22, 16);
 		this.recipeArrowFilled = createGuiSprite("recipe_arrow_filled", 22, 16);
+		this.exclusionAreaShadow = createNineSliceGuiSprite("exclusion_area_shadow", 16, 16, 4, 4, 4, 4);
+		this.completionOverlayBackground = createNineSliceGuiSprite("completion_overlay_background", 20, 20, 1, 1, 1, 1);
 		this.recipePlusSign = createGuiSprite("recipe_plus_sign", 13, 13);
 
-		this.brewingStandBackground = createGuiSprite("brewing_stand_background", 64, 60);
+		this.brewingStandBackground = createGuiSprite("brewing_stand_background_v2", 64, 60);
 		this.brewingStandBlazeHeat = createGuiSprite("brewing_stand_blaze_heat", 18, 4);
 		this.brewingStandBubbles = createGuiSprite("brewing_stand_bubbles", 11, 28);
 		this.brewingStandArrow = createGuiSprite("brewing_stand_arrow", 7, 27);
@@ -128,8 +128,6 @@ public class Textures {
 		this.configButtonCheatIcon = createGuiSprite("icons/config_button_cheat", 16, 16);
 		this.bookmarkButtonDisabledIcon = createGuiSprite("icons/bookmark_button_disabled", 16, 16);
 		this.bookmarkButtonEnabledIcon = createGuiSprite("icons/bookmark_button_enabled", 16, 16);
-		this.favoriteButtonDisabledIcon = createGuiSprite("icons/favorite_button_disabled", 16, 16);
-		this.favoriteButtonEnabledIcon = createGuiSprite("icons/favorite_button_enabled", 16, 16);
 		this.historyButtonDisabledIcon = createGuiSprite("icons/history_button_disabled", 16, 16);
 		this.historyButtonEnabledICon = createGuiSprite("icons/history_button_enabled", 16, 16);
 		this.infoIcon = createGuiSprite("icons/info", 16, 16);
@@ -230,14 +228,6 @@ public class Textures {
 		return bookmarkButtonEnabledIcon;
 	}
 
-	public IDrawableStatic getFavoriteButtonDisabledIcon() {
-		return favoriteButtonDisabledIcon;
-	}
-
-	public IDrawableStatic getFavoriteButtonEnabledIcon() {
-		return favoriteButtonEnabledIcon;
-	}
-
 	public IDrawableStatic getHistoryButtonDisabledIcon() {
 		return historyButtonDisabledIcon;
 	}
@@ -289,6 +279,10 @@ public class Textures {
 
 	public DrawableNineSliceTexture getSearchBackground() {
 		return searchBackground;
+	}
+
+	public DrawableNineSliceTexture getCompletionOverlayBackground() {
+		return completionOverlayBackground;
 	}
 
 	public IDrawableStatic getInfoIcon() {

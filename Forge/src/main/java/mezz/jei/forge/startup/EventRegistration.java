@@ -1,11 +1,12 @@
 package mezz.jei.forge.startup;
 
+import mezz.jei.gui.input.InteractiveTooltipController;
 import com.mojang.blaze3d.platform.InputConstants;
 import mezz.jei.common.Internal;
 import mezz.jei.gui.events.GuiEventHandler;
 import mezz.jei.gui.input.ClientInputHandler;
 import mezz.jei.gui.input.PinnedTooltipManager;
-import mezz.jei.gui.input.UserInput;
+import mezz.jei.common.input.UserInput;
 import mezz.jei.gui.input.handlers.WorldInputHandler;
 import mezz.jei.gui.startup.JeiEventHandlers;
 import mezz.jei.forge.events.RuntimeEventSubscriptions;
@@ -28,6 +29,7 @@ import net.minecraftforge.event.TickEvent;
 public class EventRegistration {
 	public static void registerEvents(RuntimeEventSubscriptions subscriptions, JeiEventHandlers eventHandlers) {
 		ClientInputHandler clientInputHandler = eventHandlers.clientInputHandler();
+		subscriptions.onClear(clientInputHandler::onGuiChanged);
 		registerClientInputHandler(subscriptions, clientInputHandler);
 		registerWorldInputHandler(subscriptions, eventHandlers.worldInputHandler());
 
@@ -68,7 +70,8 @@ public class EventRegistration {
 	}
 
 	private static void registerClientInputHandler(RuntimeEventSubscriptions subscriptions, ClientInputHandler handler) {
-		subscriptions.register(ScreenEvent.Init.Post.class, event -> handler.onInitGui());
+		subscriptions.register(ScreenEvent.Init.Post.class, event -> handler.onGuiChanged());
+		subscriptions.register(ScreenEvent.Closing.class, event -> handler.onGuiChanged());
 
 		subscriptions.register(ScreenEvent.KeyPressed.Pre.class, event -> {
 			Screen screen = event.getScreen();
@@ -86,9 +89,10 @@ public class EventRegistration {
 		});
 
 		subscriptions.register(ScreenEvent.KeyReleased.Pre.class, event -> {
-			Screen screen = event.getScreen();
-			UserInput input = ForgeUserInput.fromEvent(event);
-			handler.onKeyboardKeyReleased(input);
+			handler.onKeyboardKeyReleased(event.getKeyCode(), event.getScanCode());
+			if (InteractiveTooltipController.INSTANCE.keyReleased(event.getKeyCode(), event.getScanCode(), event.getModifiers())) {
+				event.setCanceled(true);
+			}
 		});
 
 		subscriptions.register(ScreenEvent.CharacterTyped.Pre.class, event -> {
@@ -145,7 +149,10 @@ public class EventRegistration {
 			guiEventHandler.updateForScreenRender(screen, event.getMouseX(), event.getMouseY());
 		});
 		subscriptions.register(RenderTooltipEvent.Pre.class, event -> {
-			if (PinnedTooltipManager.shouldSuppressExternalTooltip()) {
+			if (PinnedTooltipManager.shouldSuppressExternalTooltip() ||
+				InteractiveTooltipController.INSTANCE.intercept(event.getGraphics(), event.getFont(), event.getComponents(),
+				event.getX(), event.getY(), event.getTooltipPositioner(), event.getItemStack())
+			) {
 				event.setCanceled(true);
 			}
 		});
@@ -181,7 +188,7 @@ public class EventRegistration {
 			}
 		});
 		subscriptions.register(ScreenEvent.RenderInventoryMobEffects.class, event -> {
-			if (guiEventHandler.renderCompactPotionIndicators()) {
+			if (event.getScreen() instanceof AbstractContainerScreen<?> screen && guiEventHandler.renderCompactPotionIndicators(screen)) {
 				// Forcibly renders the potion indicators in compact mode.
 				// This gives the ingredient list overlay more room to display ingredients.
 				event.setCompact(true);

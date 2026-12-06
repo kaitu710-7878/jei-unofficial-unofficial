@@ -1,11 +1,13 @@
 package mezz.jei.library.gui.ingredients;
 
+import mezz.jei.api.ingredients.rendering.IIngredientRenderContext;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.common.gui.IngredientGridTooltipComponent;
 import mezz.jei.common.util.SafeIngredientUtil;
+import mezz.jei.common.util.LazyMappedList;
 import net.minecraft.client.gui.GuiGraphics;
 
 import java.util.List;
@@ -14,7 +16,7 @@ public class TagContentTooltipComponent extends IngredientGridTooltipComponent<I
 	private final IIngredientManager ingredientManager;
 
 	public TagContentTooltipComponent(IIngredientManager ingredientManager, List<ITypedIngredient<?>> ingredients) {
-		super(ingredients);
+		super(new LazyMappedList<>(ingredients, ingredientManager::normalizeTypedIngredient, MAX_VISIBLE_INGREDIENTS));
 		this.ingredientManager = ingredientManager;
 	}
 
@@ -38,6 +40,6 @@ public class TagContentTooltipComponent extends IngredientGridTooltipComponent<I
 	) {
 		IIngredientType<T> ingredientType = ingredient.getType();
 		IIngredientRenderer<T> renderer = this.ingredientManager.getIngredientRenderer(ingredientType);
-		SafeIngredientUtil.render(guiGraphics, renderer, ingredient, x, y);
+		SafeIngredientUtil.render(guiGraphics, renderer, ingredient, x, y, IIngredientRenderContext.INGREDIENT);
 	}
 }

@@ -4,6 +4,8 @@ import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import mezz.jei.api.gui.inputs.IJeiUserInput;
 import mezz.jei.common.Internal;
+import mezz.jei.common.gui.JeiGuiColors;
+import mezz.jei.common.gui.JeiGuiColors.GuiColor;
 import mezz.jei.common.gui.textures.Textures;
 import mezz.jei.gui.bookmarks.BookmarkList;
 import mezz.jei.gui.bookmarks.IBookmark;
@@ -37,6 +39,7 @@ public class RecipeBookmarkButtonController implements IIconButtonController {
 			tooltip.addKeyUsageComponent("jei.tooltip.recipe.share", Internal.getKeyMappings().getRightClick());
 		}
 		if (recipeBookmark != null) {
+			tooltip.addKeyUsageComponent("jei.tooltip.recipe.copy.link", Internal.getKeyMappings().getRightClick());
 			if (bookmarks.contains(recipeBookmark)) {
 				tooltip.add(Component.translatable("jei.tooltip.bookmarks.recipe.remove"));
 			} else {
@@ -82,7 +85,7 @@ public class RecipeBookmarkButtonController implements IIconButtonController {
 				buttonArea.getY(),
 				buttonArea.getX() + buttonArea.getWidth(),
 				buttonArea.getY() + buttonArea.getHeight(),
-				0x1100FF00
+				JeiGuiColors.getColor(GuiColor.BOOKMARKED_RECIPE_OVERLAY)
 			);
 		}
 	}

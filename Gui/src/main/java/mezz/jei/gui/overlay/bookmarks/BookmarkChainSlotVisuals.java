@@ -1,16 +1,15 @@
 package mezz.jei.gui.overlay.bookmarks;
 
 import mezz.jei.common.config.BookmarkRecipeMarkerMode;
+import mezz.jei.common.util.BigIntMath;
 
 import mezz.jei.gui.bookmarks.BookmarkDisplayEntry;
 import mezz.jei.gui.bookmarks.BookmarkItemMetadata;
 import mezz.jei.gui.bookmarks.BookmarkViewMode;
-import mezz.jei.common.util.BigIntMath;
 import mezz.jei.gui.bookmarks.chain.RecipeChainItem;
 import mezz.jei.gui.bookmarks.chain.RecipeChainItemType;
 
 import java.math.BigInteger;
-
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Objects;
@@ -278,7 +277,9 @@ public final class BookmarkChainSlotVisuals {
 
 	private static Optional<String> formatPlainBookmarkAmount(BookmarkItemMetadata metadata) {
 		BigInteger amount = metadata.bigAmount();
-		if (amount.compareTo(BigIntMath.ONE) <= 0 && !shouldShowChanceAmount(metadata)) {
+		if (amount.compareTo(BigIntMath.ONE) <= 0 && !shouldShowChanceAmount(metadata) &&
+			metadata.permutations().stream().noneMatch(key -> BookmarkAmountFormatter.usesFluidAmountUnits(key.ingredientTypeUid()))
+		) {
 			return Optional.empty();
 		}
 		return formatPositiveAmount(metadata, amount);
@@ -286,7 +287,7 @@ public final class BookmarkChainSlotVisuals {
 
 	private static Optional<String> formatAmountText(BookmarkItemMetadata metadata, BigInteger amount, boolean showZero) {
 		if (amount == null || amount.signum() <= 0) {
-			if ((showZero || shouldShowChanceAmount(metadata)) && (amount != null && amount.signum() == 0)) {
+			if ((showZero || shouldShowChanceAmount(metadata)) && amount != null && amount.signum() == 0) {
 				return Optional.of(formatChancePrefix(metadata) + "0");
 			}
 			return Optional.empty();
@@ -316,6 +317,6 @@ public final class BookmarkChainSlotVisuals {
 	}
 
 	private static String formatAmount(BigInteger amount) {
-		return BookmarkAmountFormatter.formatItemAmount(amount == null || amount.signum() < 0 ? BigIntMath.ZERO : amount);
+		return BookmarkAmountFormatter.formatItemAmount(amount);
 	}
 }

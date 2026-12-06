@@ -9,16 +9,19 @@ import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.IIngredientTypeWithSubtypes;
 import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.ingredients.rendering.IIngredientDecorator;
 import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.registration.IExtraIngredientRegistration;
 import mezz.jei.api.registration.IIngredientAliasRegistration;
 import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.Unmodifiable;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -71,13 +74,25 @@ public interface IIngredientManager {
 
 	/**
 	 * Returns the ingredient renderer for this ingredient.
+	 * Its context-aware render methods invoke registered decorators when the context enables decorations.
 	 */
 	<V> IIngredientRenderer<V> getIngredientRenderer(V ingredient);
 
 	/**
-	 * Returns the ingredient renderer for this ingredient class.
+	 * Returns the ingredient renderer for this ingredient type.
+	 * Its context-aware render methods invoke registered decorators when the context enables decorations.
 	 */
 	<V> IIngredientRenderer<V> getIngredientRenderer(IIngredientType<V> ingredientType);
+
+	/**
+	 * Gets the decorators registered for an ingredient type, in registration order.
+	 *
+	 * @return an unmodifiable list, or an empty list if no decorators are registered
+	 *
+	 * @since 15.75.0
+	 */
+	@Unmodifiable
+	<T> List<IIngredientDecorator<T>> getIngredientDecorators(IIngredientType<T> ingredientType);
 
 	/**
 	 * Returns an unmodifiable collection of all registered ingredient types.
@@ -85,6 +100,16 @@ public interface IIngredientManager {
 	 */
 	@Unmodifiable
 	Collection<IIngredientType<?>> getRegisteredIngredientTypes();
+
+	/**
+	 * Returns the UID of the plugin that registered this ingredient type, or empty if unavailable.
+	 *
+	 * @see IModPlugin#getPluginUid()
+	 * @since 15.62.0
+	 */
+	default Optional<ResourceLocation> getRegisteringPluginUid(IIngredientType<?> ingredientType) {
+		return Optional.empty();
+	}
 
 	/**
 	 * @return the ingredient type that has the given uid.
@@ -108,6 +133,16 @@ public interface IIngredientManager {
 	 * Used by mods that have items created while the game is running, or use the server to define items.
 	 */
 	<V> void removeIngredientsAtRuntime(IIngredientType<V> ingredientType, Collection<V> ingredients);
+
+	/**
+	 * Refresh search, sorting, and suggestions after ingredient names, tooltips, or other searchable information change.
+	 *
+	 * Call on the client main thread, batching related changes together.
+	 * JEI rereads its registered instances, matched by their unchanged {@link UidContext#Ingredient} UIDs.
+	 *
+	 * @since 15.74.0
+	 */
+	<V> void refreshIngredientsAtRuntime(IIngredientType<V> ingredientType, Collection<V> ingredients);
 
 	/**
 	 * Helper method to get ingredient type for an ingredient.
@@ -309,7 +344,7 @@ public interface IIngredientManager {
 	 * Get localized search aliases for ingredients.
 	 * Registered by mods with {@link IIngredientAliasRegistration#addAlias}.
 	 *
-	 * If search aliases are disabled by the player in the configs, this will return an empty collection.
+	 * The player's search config controls whether these aliases are used by JEI's search.
 	 *
 	 * @since 15.15.0
 	 */
@@ -339,5 +374,14 @@ public interface IIngredientManager {
 		 * @since 11.5.0
 		 */
 		<V> void onIngredientsRemoved(IIngredientHelper<V> ingredientHelper, Collection<ITypedIngredient<V>> ingredients);
+
+		/**
+		 * Called when registered ingredients need their search data refreshed.
+		 *
+		 * @see IIngredientManager#refreshIngredientsAtRuntime
+		 * @since 15.74.0
+		 */
+		default <V> void onIngredientsUpdated(IIngredientHelper<V> ingredientHelper, Collection<ITypedIngredient<V>> ingredients) {
+		}
 	}
 }

@@ -9,28 +9,27 @@ import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.runtime.IRecipesGui;
 import mezz.jei.common.gui.JeiTooltip;
 import mezz.jei.common.input.IInternalKeyMappings;
+import mezz.jei.common.util.BigIntMath;
 import mezz.jei.gui.bookmarks.BookmarkCandidateTooltipHelper;
 import mezz.jei.gui.bookmarks.BookmarkDisplayEntry;
 import mezz.jei.gui.bookmarks.BookmarkIngredientKey;
 import mezz.jei.gui.bookmarks.BookmarkCandidateTooltipState;
 import mezz.jei.gui.bookmarks.BookmarkList;
-import mezz.jei.common.util.BigIntMath;
 import mezz.jei.gui.overlay.bookmarks.BookmarkAmountFormatter;
 import mezz.jei.gui.bookmarks.IBookmark;
 import mezz.jei.gui.bookmarks.chain.RecipeChainItem;
-import mezz.jei.gui.input.UserInput;
+import mezz.jei.common.input.UserInput;
 import mezz.jei.gui.overlay.ingredients.IngredientGridTooltipHelper;
 import mezz.jei.gui.util.FocusUtil;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import org.jetbrains.annotations.Nullable;
 
 import java.math.BigInteger;
 import java.text.NumberFormat;
-import java.util.Locale;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 public class ProjectedBookmarkElement<T> implements IElement<T> {
@@ -54,6 +53,10 @@ public class ProjectedBookmarkElement<T> implements IElement<T> {
 		this.bookmarks = Optional.ofNullable(bookmarks);
 		this.permutationTooltipState = bookmarks == null ? new BookmarkCandidateTooltipState() : bookmarks.getCandidateTooltipState();
 		this.permutationKeys = List.copyOf(displayEntry.metadata().permutations());
+	}
+
+	public static IElement<?> getSourceElement(IElement<?> element) {
+		return element instanceof ProjectedBookmarkElement<?> projected ? projected.delegate : element;
 	}
 
 	@Override
@@ -142,8 +145,8 @@ public class ProjectedBookmarkElement<T> implements IElement<T> {
 	}
 
 	@Override
-	public boolean handleClick(UserInput input, IInternalKeyMappings keyBindings) {
-		return delegate.handleClick(input, keyBindings);
+	public Optional<mezz.jei.common.input.interaction.InputAction> prepareAction(UserInput input, IInternalKeyMappings keyBindings) {
+		return delegate.prepareAction(input, keyBindings);
 	}
 
 	@Override

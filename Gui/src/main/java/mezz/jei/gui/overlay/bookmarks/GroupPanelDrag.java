@@ -1,16 +1,14 @@
 package mezz.jei.gui.overlay.bookmarks;
 
 import mezz.jei.api.ingredients.ITypedIngredient;
-import mezz.jei.api.runtime.IIngredientManager;
-import mezz.jei.common.Internal;
 import mezz.jei.common.util.ImmutableRect2i;
 import mezz.jei.gui.bookmarks.BookmarkGroupManager;
 import mezz.jei.gui.bookmarks.BookmarkRowLayout;
 import mezz.jei.gui.bookmarks.IBookmark;
 import mezz.jei.gui.bookmarks.hotkeys.BookmarkHotkeyAction;
 import mezz.jei.gui.ghost.GhostIngredientDrag;
-import mezz.jei.gui.input.MouseUtil;
-import mezz.jei.gui.input.UserInput;
+import mezz.jei.common.input.MouseUtil;
+import mezz.jei.common.input.UserInput;
 import mezz.jei.gui.overlay.bookmarks.BookmarkOverlayLayout.GroupPanelSlot;
 import mezz.jei.gui.overlay.ingredients.IngredientGridWithNavigation;
 import mezz.jei.gui.overlay.ingredients.IngredientListSlot;
@@ -48,15 +46,6 @@ class GroupPanelDrag {
 	private @Nullable BookmarkPanelLayout.RowSlot<IBookmark> globalEnd;
 	private Set<IBookmark> selected = Set.of();
 	private Set<IBookmark> released = Set.of();
-
-	public GroupPanelDrag(
-		BookmarkOverlay overlay,
-		GroupPanelSlot startSlot,
-		boolean exclude,
-		@Nullable BookmarkHotkeyAction clickFallbackAction
-	) {
-		this(overlay, startSlot, exclude, clickFallbackAction, false);
-	}
 
 	public GroupPanelDrag(
 		BookmarkOverlay overlay,
@@ -209,7 +198,6 @@ class GroupPanelDrag {
 		if (dropPreviewSlots.isEmpty()) {
 			return;
 		}
-		IIngredientManager ingredientManager = Internal.getJeiRuntime().getIngredientManager();
 		BookmarkGroupDropBridge.GroupDropHighlightProvider highlightProvider = BookmarkGroupDropBridge.getGroupDropHighlightProvider();
 		if (highlightProvider != null && !overlay.getToggleState().isCheatItemsEnabled()) {
 			List<ITypedIngredient<?>> ingredients = new ArrayList<>(dropPreviewSlots.size());
@@ -219,16 +207,8 @@ class GroupPanelDrag {
 			List<Rect2i> dropAreas = highlightProvider.getDropAreas(ingredients);
 			GhostIngredientDrag.drawTargets(guiGraphics, mouseX, mouseY, dropAreas);
 		}
-		for (BookmarkSortDragState.PreviewSlot<IBookmark> slot : dropPreviewSlots) {
-			ITypedIngredient<?> ingredient = slot.element().getElement().getTypedIngredient();
-			BookmarkSortDragState.drawIngredient(
-				guiGraphics,
-				ingredientManager,
-				ingredient,
-				mouseX + dragOffsetX + slot.relativeX(),
-				mouseY + dragOffsetY + slot.relativeY()
-			);
-		}
+		BookmarkSortDragState.drawPreviewSlots(guiGraphics, dropPreviewSlots, mouseX + dragOffsetX, mouseY + dragOffsetY,
+			bookmark -> bookmark.getElement().getTypedIngredient());
 		List<BookmarkSortDragState.FloatingGroupPanelSlot> floatingSlots = BookmarkSortDragState.getFloatingGroupPanelSlots(
 			allPreviewSlots,
 			mouseX,
@@ -301,7 +281,7 @@ class GroupPanelDrag {
 		IngredientGridWithNavigation contents = overlay.getContents();
 		ImmutableRect2i area = contents.getIngredientGridArea();
 		if (!area.isEmpty()) {
-			contents.createInputHandler().handleMouseScrolled(area.getX() + 1, area.getY() + 1, deltaY);
+			contents.createInputHandler().scroll(area.getX() + 1, area.getY() + 1, 0, deltaY);
 		}
 		updateEndSlot(mouseY);
 	}

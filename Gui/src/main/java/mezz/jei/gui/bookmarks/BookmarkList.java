@@ -2,7 +2,6 @@ package mezz.jei.gui.bookmarks;
 
 import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
-import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.ingredient.IRecipeSlotView;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.recipe.IFocus;
@@ -20,26 +19,35 @@ import mezz.jei.gui.config.IBookmarkConfig;
 import mezz.jei.gui.bookmarks.RecipeBookmarkEntryFactory.RecipeBookmarkEntry;
 import mezz.jei.gui.bookmarks.hotkeys.BookmarkHotkeyAction;
 import mezz.jei.gui.input.InputModifiers;
-import mezz.jei.gui.input.UserInput;
 import mezz.jei.gui.bookmarks.chain.RecipeChainDetails;
 import mezz.jei.gui.bookmarks.chain.RecipeChainInput;
 import mezz.jei.gui.bookmarks.chain.RecipeChainTooltipModel;
 import mezz.jei.gui.bookmarks.chain.RecipeChainItem;
 import mezz.jei.gui.input.FocusedRecipe;
 import mezz.jei.gui.recipes.FocusedRecipeLayoutResolver;
+import mezz.jei.common.input.UserInput;
 import mezz.jei.gui.overlay.ingredients.IIngredientGridSource;
 import mezz.jei.gui.overlay.bookmarks.BookmarkOverlay;
 import mezz.jei.gui.overlay.elements.IElement;
 import mezz.jei.gui.overlay.elements.LayoutPlaceholderElement;
+import mezz.jei.gui.config.BookmarkConfigEntry;
+import mezz.jei.gui.config.BookmarkJsonSerializer;
 import mezz.jei.gui.overlay.elements.ProjectedBookmarkElement;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import java.util.ArrayList;
+import mezz.jei.gui.config.BookmarkConfigEntry;
+import mezz.jei.gui.favorites.FavoriteRecipeInputs;
+import mezz.jei.gui.favorites.FavoriteRecipeStore;
+
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -49,10 +57,513 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 	private static final Logger LOGGER = LogManager.getLogger();
+	private final Map<Integer, ChapterState> chapters = new java.util.TreeMap<>();
+	private int activeChapterId = 1;
+	private int lastNormalChapterId = 1;
+	private int favoritesChapterId = Integer.MAX_VALUE;
+	private boolean favoritesMigrated;
+	private final FavoriteRecipeStore favoriteRecipes = new FavoriteRecipeStore();
+	private final Map<IBookmark, FavoriteRecipeStore.Entry> activeFavorites = new HashMap<>();
+
+	public FavoriteRecipeStore getFavoriteRecipes() {
+		return favoriteRecipes;
+	}
+
+	public boolean isFavoritesChapter() {
+		return activeChapterId == favoritesChapterId;
+	}
+
+	public boolean hasMigratedFavorites() {
+		return favoritesMigrated;
+	}
+
+	private record ChapterState(String title, int page, List<BookmarkConfigEntry> entries) {}
+
+	public List<BookmarkChapter> getChapters() {
+		ensureChapter();
+		var result = new ArrayList<BookmarkChapter>(chapters.size());
+		result.add(describeChapter(favoritesChapterId, chapters.get(favoritesChapterId)));
+		chapters.forEach((id, state) -> {
+			if (id != favoritesChapterId) {
+				result.add(describeChapter(id, state));
+			}
+		});
+		return List.copyOf(result);
+	}
+
+	public BookmarkChapter getActiveChapter() {
+		ensureChapter();
+		return describeChapter(activeChapterId, chapters.get(activeChapterId));
+	}
+
+	private BookmarkChapter describeChapter(int id, ChapterState state) {
+		boolean favorites = id == favoritesChapterId;
+		return new BookmarkChapter(id, state.title(), state.page(), id == activeChapterId, favorites, favorites && favoritesMigrated);
+	}
+
+	public boolean hasBookmarkContent() {
+		return !isEmpty() || chapters.size() > 2 || isFavoritesChapter() || !favoriteRecipes.isEmpty();
+	}
+
+	private void ensureChapter() {
+		chapters.computeIfAbsent(favoritesChapterId, idValue -> new ChapterState("", 0, List.of()));
+		chapters.computeIfAbsent(activeChapterId, id -> new ChapterState(Integer.toString(id), 0, List.of()));
+	}
+
+	public int getActiveChapterId() {
+		return activeChapterId;
+	}
+
+	public int getChapterPage() {
+		ensureChapter();
+		return chapters.get(activeChapterId).page();
+	}
+
+	public void rememberChapterPage(int page) {
+		ensureChapter();
+		ChapterState state = chapters.get(activeChapterId);
+		if (state.page() != page) {
+			chapters.put(activeChapterId, new ChapterState(state.title(), page, state.entries()));
+			saveBookmarks();
+		}
+	}
+
+	public void renameChapter(int id, String title) {
+		ChapterState chapter = chapters.get(id);
+		if (chapter != null) {
+			chapters.put(id, new ChapterState(title.strip(), chapter.page(), chapter.entries()));
+			saveBookmarks();
+		}
+	}
+
+	public int createChapter() {
+		ensureChapter();
+		int id = 1;
+		while (chapters.containsKey(id))
+			id++;
+		chapters.put(id, new ChapterState(Integer.toString(id), 0, List.of()));
+		saveBookmarks();
+		return id;
+	}
+
+	public boolean canDeleteChapter(int id) {
+		ensureChapter();
+		return id != favoritesChapterId && chapters.size() > 2 && chapters.containsKey(id);
+	}
+
+	public boolean deleteChapter(int id) {
+		if (!canDeleteChapter(id))
+			return false;
+		chapters.remove(id);
+		if (lastNormalChapterId == id) {
+			lastNormalChapterId = firstNormalChapter();
+		}
+		if (activeChapterId == id) {
+			activeChapterId = lastNormalChapterId;
+			restoreChapter(chapters.get(activeChapterId));
+		}
+		notifyListenersOfChange();
+		saveBookmarks();
+		return true;
+	}
+
+	public void selectChapter(int id) {
+		ensureChapter();
+		if (id == activeChapterId || !chapters.containsKey(id))
+			return;
+		storeActiveChapter();
+		activeChapterId = id;
+		if (!isFavoritesChapter()) {
+			lastNormalChapterId = id;
+		}
+		restoreChapter(chapters.get(id));
+		notifyListenersOfChange();
+		saveBookmarks();
+	}
+
+	private void storeActiveChapter() {
+		ensureChapter();
+		ChapterState state = chapters.get(activeChapterId);
+		List<BookmarkConfigEntry> entries = new ArrayList<>();
+		for (var entry : mezz.jei.gui.config.BookmarkJsonSerializer.createEntries(this)) {
+			entries.add(isFavoritesChapter() && entry.bookmark() != null ? entry.withFavorite(activeFavorites.get(entry.bookmark())) : entry);
+		}
+		chapters.put(activeChapterId, new ChapterState(state.title(), state.page(), List.copyOf(entries)));
+	}
+
+	private void restoreChapter(ChapterState chapter) {
+		activeFavorites.clear();
+		bookmarksList.clear();
+		bookmarksSet.clear();
+		bookmarkGroups.clear();
+		for (var entry : chapter.entries()) {
+			if (entry.group() != null) {
+				addGroupFromConfig(entry.group());
+			} else if (entry.bookmark() != null && entry.metadata() != null) {
+				addToListWithoutNotifying(entry.bookmark(), false);
+				moveBookmarkMetadataFromConfig(entry.bookmark(), entry.metadata());
+				if (isFavoritesChapter() && entry.favorite() != null) {
+					activeFavorites.put(entry.bookmark(), entry.favorite());
+				}
+			}
+		}
+	}
+
+	public List<BookmarkConfigEntry> createChapterEntries() {
+		storeActiveChapter();
+		List<BookmarkConfigEntry> entries = new ArrayList<>();
+		for (var entry : chapters.entrySet()) {
+			ChapterState state = entry.getValue();
+			entries.add(BookmarkConfigEntry.chapter(describeChapter(entry.getKey(), state)));
+			entries.addAll(state.entries());
+		}
+		return List.copyOf(entries);
+	}
+
+	public void loadChapters(List<BookmarkConfigEntry> entries) {
+		chapters.clear();
+		favoritesChapterId = -1;
+		favoritesMigrated = false;
+		int id = 1;
+		int selected = 1;
+		String title = Integer.toString(id);
+		int page = 0;
+		List<BookmarkConfigEntry> content = new ArrayList<>();
+		for (var entry : entries) {
+			if (entry.chapter() != null) {
+				if (!content.isEmpty() || chapters.containsKey(id))
+					chapters.put(id, new ChapterState(title, page, List.copyOf(content)));
+				content.clear();
+				BookmarkChapter chapter = entry.chapter();
+				id = chapter.id();
+				if (chapter.favorites() && favoritesChapterId == -1) {
+					favoritesChapterId = id;
+					favoritesMigrated = chapter.favoritesMigrated();
+				}
+				title = chapter.title();
+				page = chapter.page();
+				chapters.put(id, new ChapterState(title, page, List.of()));
+				if (chapter.active())
+					selected = id;
+			} else {
+				if (id != favoritesChapterId || entry.group() != null || entry.bookmark() instanceof RecipeBookmark<?, ?>) {
+					content.add(entry);
+				}
+			}
+		}
+		chapters.put(id, new ChapterState(title, page, List.copyOf(content)));
+		if (favoritesChapterId == -1) {
+			favoritesChapterId = Integer.MAX_VALUE;
+			while (chapters.containsKey(favoritesChapterId)) {
+				favoritesChapterId--;
+			}
+		}
+		chapters.computeIfAbsent(favoritesChapterId, idValue -> new ChapterState("", 0, List.of()));
+		if (chapters.size() == 1) {
+			int normal = favoritesChapterId == 1 ? 2 : 1;
+			chapters.put(normal, new ChapterState(Integer.toString(normal), 0, List.of()));
+		}
+		refreshFavoriteIndex(chapters.get(favoritesChapterId));
+		lastNormalChapterId = firstNormalChapter();
+		activeChapterId = chapters.containsKey(selected) ? selected : chapters.keySet().iterator().next();
+		if (!isFavoritesChapter()) {
+			lastNormalChapterId = activeChapterId;
+		}
+		restoreChapter(chapters.get(activeChapterId));
+		notifyListenersOfChange();
+	}
+
+	public Optional<FavoriteRecipeStore.Entry> getFavoriteBinding(IBookmark bookmark) {
+		if (!isFavoritesChapter() || !bookmarksSet.contains(bookmark)) {
+			return Optional.empty();
+		}
+		var info = bookmarkGroups.getItemMetadata(bookmark);
+		return activeFavorites.entrySet().stream().filter(entry -> bookmarkGroups.getGroupId(entry.getKey()) == info.groupId() &&
+			entry.getValue().recipe().recipeUid().equals(info.recipeUid()) && entry.getValue().recipe().recipeTypeUid().equals(info.recipeTypeUid()))
+			.map(Map.Entry::getValue).findFirst();
+	}
+
+	private int firstNormalChapter() {
+		return chapters.keySet().stream().filter(id -> id != favoritesChapterId).findFirst().orElseThrow();
+	}
+
+	private void refreshFavoriteIndex(ChapterState state) {
+		favoriteRecipes.setFavorites(state.entries().stream().map(BookmarkConfigEntry::favorite).filter(Objects::nonNull).toList());
+	}
+
+	private BookmarkIngredientKey keyOf(RecipeBookmark<?, ?> recipe) {
+		return BookmarkItemMetadataFactory.createPermutationKey(recipe.getRecipeOutput(), ingredientManager);
+	}
+
+	private boolean addFavoriteProjection(RecipeLayoutProjection projection) {
+		return addFavoriteProjection(projection, -1);
+	}
+
+	private boolean addFavoriteProjection(RecipeLayoutProjection projection, int groupId) {
+		var target = projection.selectedOutputKey().or(() -> projection.layout().getRecipeSlotsView()
+			.getSlotViews(RecipeIngredientRole.OUTPUT).stream().flatMap(slot -> slot.getAllIngredients())
+			.map(value -> BookmarkItemMetadataFactory.createPermutationKey(value, ingredientManager)).findFirst());
+		var inputs = FavoriteRecipeInputs.capture(projection.layout(), projection.selectedInputKeys(), ingredientManager);
+		return target.isPresent() && upsertFavorite(projection.layout(), target.get(), inputs, groupId);
+	}
+
+	private ChapterState favoriteChapter() {
+		ensureChapter();
+		if (isFavoritesChapter()) {
+			storeActiveChapter();
+		}
+		return chapters.get(favoritesChapterId);
+	}
+
+	private static int nextGroupId(List<BookmarkConfigEntry> entries) {
+		Set<Integer> ids = new HashSet<>();
+		for (var entry : entries) {
+			if (entry.group() != null) {
+				ids.add(entry.group().id());
+			}
+		}
+		int id = 1;
+		while (ids.contains(id)) {
+			id++;
+		}
+		return id;
+	}
+
+	public boolean upsertFavorite(IRecipeLayoutDrawable<?> layout, BookmarkIngredientKey target, Map<Integer, FavoriteRecipeStore.FavoriteSlotInput> inputs) {
+		return upsertFavorite(layout, target, inputs, -1);
+	}
+
+	private boolean upsertFavorite(IRecipeLayoutDrawable<?> layout, BookmarkIngredientKey target, Map<Integer, FavoriteRecipeStore.FavoriteSlotInput> inputs, int requestedGroup) {
+		var state = favoriteChapter();
+		var entries = new ArrayList<>(state.entries());
+		int existing = removeFavoriteRows(entries, target);
+		int destination = requestedGroup >= 0 ? requestedGroup : existing;
+		boolean newGroup = destination < 0 || hasFavoriteRecipe(entries, destination, layout);
+		if (!appendFavorite(entries, layout, target, inputs, newGroup ? nextGroupId(entries) : destination, newGroup)) {
+			return false;
+		}
+		replaceFavoriteEntries(state, entries, true);
+		return true;
+	}
+
+	public boolean importFavorites(List<FavoriteRecipeStore.Entry> legacy,
+		Function<FocusedRecipe, Optional<IRecipeLayoutDrawable<?>>> resolve, BooleanSupplier save) {
+		var state = favoriteChapter();
+		var entries = new ArrayList<>(state.entries());
+		Set<Integer> used = new HashSet<>();
+		entries.stream().map(BookmarkConfigEntry::group).filter(Objects::nonNull).forEach(group -> used.add(group.id()));
+		Set<BookmarkIngredientKey> targets = new HashSet<>();
+		int groupId = 1;
+		for (var binding : legacy) {
+			if (!targets.add(binding.target())) {
+				return false;
+			}
+			if (favoriteRecipes.containsManual(binding.target())) {
+				continue;
+			}
+			while (used.contains(groupId)) {
+				groupId++;
+			}
+			var layout = resolve.apply(binding.recipe());
+			if (layout.isEmpty() || !appendFavorite(entries, layout.get(), binding.target(), binding.inputs(), groupId++, true)) {
+				return false;
+			}
+		}
+		boolean saved = false;
+		try {
+			favoritesMigrated = true;
+			replaceFavoriteEntries(state, entries, false);
+			saved = save.getAsBoolean();
+			return saved;
+		} finally {
+			if (!saved) {
+				favoritesMigrated = false;
+				replaceFavoriteEntries(state, state.entries(), false);
+			}
+		}
+	}
+
+	private static <T> boolean hasFavoriteRecipe(List<BookmarkConfigEntry> entries, int groupId, IRecipeLayoutDrawable<T> layout) {
+		var category = layout.getRecipeCategory();
+		var recipe = new FocusedRecipe(category.getRecipeType().getUid(), category.getRegistryName(layout.getRecipe()));
+		return entries.stream().anyMatch(row -> row.favorite() != null && row.metadata().groupId() == groupId && row.favorite().recipe().equals(recipe));
+	}
+
+	private boolean appendFavorite(List<BookmarkConfigEntry> entries, IRecipeLayoutDrawable<?> layout, BookmarkIngredientKey target,
+		Map<Integer, FavoriteRecipeStore.FavoriteSlotInput> inputs, int id, boolean newGroup) {
+		Map<Integer, BookmarkIngredientKey> selected = new LinkedHashMap<>();
+		inputs.forEach((slot, input) -> selected.put(slot, input.selected()));
+		var projection = new RecipeLayoutProjection(layout, Optional.of(target), selected);
+		var rows = recipeBookmarkEntryFactory.createRecipeBookmarkEntries(projection, false, id == BookmarkGroupManager.DEFAULT_GROUP_ID ? null : id);
+		var result = rows.stream().filter(row -> row.bookmark() instanceof RecipeBookmark<?, ?> recipe && recipe.getDisplayRole() == RecipeIngredientRole.OUTPUT && target.equals(keyOf(recipe))).findFirst();
+		if (result.isEmpty()) {
+			return false;
+		}
+		var metadata = result.get().metadata();
+		var binding = new FavoriteRecipeStore.Entry(target, new FocusedRecipe(metadata.recipeTypeUid(), metadata.recipeUid()), inputs);
+		if (newGroup) {
+			entries.add(BookmarkConfigEntry.group(new BookmarkGroup(id, recipeBookmarkEntryFactory.getRecipeBookmarkGroupTitle(projection))));
+		}
+		var candidates = getFavoriteInputCandidates(inputs);
+		for (var row : rows) {
+			if (row.bookmark() instanceof RecipeBookmark<?, ?> recipe) {
+				entries.add(createFavoriteRow(recipe, row.metadata().withGroupId(id), candidates, row == result.get() ? binding : null));
+			}
+		}
+		return true;
+	}
+
+	private static Map<BookmarkIngredientKey, Set<BookmarkIngredientKey>> getFavoriteInputCandidates(Map<Integer, FavoriteRecipeStore.FavoriteSlotInput> inputs) {
+		Map<BookmarkIngredientKey, Set<BookmarkIngredientKey>> candidates = new LinkedHashMap<>();
+		for (var input : inputs.values()) {
+			candidates.computeIfAbsent(input.selected(), ignored -> new LinkedHashSet<>()).addAll(input.permutations());
+		}
+		return candidates;
+	}
+
+	private BookmarkConfigEntry createFavoriteRow(RecipeBookmark<?, ?> bookmark, BookmarkItemMetadata metadata,
+		Map<BookmarkIngredientKey, Set<BookmarkIngredientKey>> candidates, @Nullable FavoriteRecipeStore.Entry favorite) {
+		if (metadata.type().recipeRole() == RecipeIngredientRole.INPUT) {
+			var options = candidates.get(keyOf(bookmark));
+			if (options != null) {
+				metadata = metadata.withPermutations(options);
+			}
+		}
+		return BookmarkConfigEntry.bookmark(bookmark, metadata).withFavorite(favorite);
+	}
+
+	public void removeFavorite(BookmarkIngredientKey target) {
+		var state = favoriteChapter();
+		var entries = new ArrayList<>(state.entries());
+		int id = removeFavoriteRows(entries, target);
+		if (id >= 0) {
+			if (entries.stream().noneMatch(entry -> entry.metadata() != null && entry.metadata().groupId() == id)) {
+				entries.removeIf(entry -> entry.group() != null && entry.group().id() == id && id != BookmarkGroupManager.DEFAULT_GROUP_ID);
+			}
+			replaceFavoriteEntries(state, entries, true);
+		}
+	}
+
+	private static int removeFavoriteRows(List<BookmarkConfigEntry> entries, BookmarkIngredientKey target) {
+		for (var entry : entries) {
+			if (entry.favorite() != null && entry.favorite().target().equals(target)) {
+				var info = entry.metadata();
+				entries.removeIf(row -> row.metadata() != null && row.metadata().groupId() == info.groupId() &&
+					Objects.equals(row.metadata().recipeUid(), info.recipeUid()) && Objects.equals(row.metadata().recipeTypeUid(), info.recipeTypeUid()));
+				return info.groupId();
+			}
+		}
+		return -1;
+	}
+
+	private void replaceFavoriteEntries(ChapterState state, List<BookmarkConfigEntry> entries, boolean save) {
+		var updated = new ChapterState(state.title(), state.page(), List.copyOf(entries));
+		chapters.put(favoritesChapterId, updated);
+		if (isFavoritesChapter()) {
+			restoreChapter(updated);
+			notifyListenersOfChange();
+		} else {
+			refreshFavoriteIndex(updated);
+		}
+		if (save) {
+			saveBookmarks();
+		}
+	}
+
+	public Optional<Integer> importFavoriteGroup(BookmarkGroup group, List<BookmarkConfigEntry> source) {
+		if (source.isEmpty() || source.stream().anyMatch(row -> !(row.bookmark() instanceof RecipeBookmark<?, ?>) || row.metadata() == null)) {
+			return Optional.empty();
+		}
+		Map<FocusedRecipe, List<BookmarkConfigEntry>> recipes = new LinkedHashMap<>();
+		for (var row : source) {
+			var info = row.metadata();
+			recipes.computeIfAbsent(new FocusedRecipe(info.recipeTypeUid(), info.recipeUid()), ignored -> new ArrayList<>()).add(row);
+		}
+		ensureChapter();
+		if (isFavoritesChapter()) {
+			storeActiveChapter();
+		}
+		var state = chapters.get(favoritesChapterId);
+		var entries = new ArrayList<>(state.entries());
+		int id = nextGroupId(entries);
+		entries.add(BookmarkConfigEntry.group(new BookmarkGroup(id, group.title(), group.viewMode(), group.collapsed(), group.craftingMode(), group.collapsedRecipeIds())));
+		for (var recipe : recipes.entrySet()) {
+			var rows = recipe.getValue();
+			var result = rows.stream().filter(row -> row.metadata().type() == BookmarkItemType.RESULT).findFirst();
+			if (result.isEmpty()) {
+				return Optional.empty();
+			}
+			var output = (RecipeBookmark<?, ?>) result.get().bookmark();
+			var layout = createRecipeLayoutDrawable(output);
+			if (layout.isEmpty()) {
+				return Optional.empty();
+			}
+			var target = keyOf(output);
+			var saved = new ArrayList<RecipeChainInput>();
+			for (var row : rows) {
+				var value = (RecipeBookmark<?, ?>) row.bookmark();
+				saved.add(new RecipeChainInput(saved.size(), row.metadata(), keyOf(value), value.getRecipeOutput()));
+			}
+			var selection = new BookmarkRecipeSelection(layout.get(), saved, ingredientManager);
+			var inputs = FavoriteRecipeInputs.capture(layout.get(), selection.selectedKeys(), ingredientManager);
+			var favorite = new FavoriteRecipeStore.Entry(target, recipe.getKey(), inputs);
+			int oldGroup = removeFavoriteRows(entries, target);
+			if (oldGroup > 0 && oldGroup != id && entries.stream().noneMatch(row -> row.metadata() != null && row.metadata().groupId() == oldGroup)) {
+				entries.removeIf(row -> row.group() != null && row.group().id() == oldGroup);
+			}
+			var candidates = getFavoriteInputCandidates(inputs);
+			for (var row : rows) {
+				var bookmark = ((RecipeBookmark<?, ?>) row.bookmark()).withEqualityScope(id);
+				entries.add(createFavoriteRow(bookmark, row.metadata().withGroupId(id), candidates, row == result.get() ? favorite : null));
+			}
+		}
+		replaceFavoriteEntries(state, entries, isFavoritesChapter());
+		return Optional.of(id);
+	}
+
+	public int moveGroupToChapter(int groupId, int chapterId) {
+		if (chapterId == activeChapterId || !chapters.containsKey(chapterId) || groupId == BookmarkGroupManager.DEFAULT_GROUP_ID)
+			return groupId;
+		BookmarkGroup group = bookmarkGroups.getGroup(groupId).orElseThrow();
+		List<BookmarkConfigEntry> entries = bookmarksList.stream()
+			.filter(bookmark -> bookmarkGroups.getGroupId(bookmark) == groupId)
+			.map(bookmark -> BookmarkConfigEntry.bookmark(bookmark, bookmarkGroups.getItemMetadata(bookmark))).toList();
+		if (chapterId == favoritesChapterId) {
+			var imported = importFavoriteGroup(group, entries);
+			if (imported.isEmpty()) {
+				return groupId;
+			}
+			for (var entry : entries) {
+				removeBookmarkWithoutNotifying(entry.bookmark());
+			}
+			bookmarkGroups.removeGroup(groupId);
+			selectChapter(chapterId);
+			return imported.get();
+		}
+		for (var entry : entries)
+			removeBookmarkWithoutNotifying(entry.bookmark());
+		bookmarkGroups.removeGroup(groupId);
+		if (isFavoritesChapter()) {
+			notifyListenersOfChange();
+		}
+		selectChapter(chapterId);
+		int targetGroup = bookmarkGroups.createGroup(group.title());
+		addGroupFromConfig(new BookmarkGroup(targetGroup, group.title(), group.viewMode(), group.collapsed(), group.craftingMode(), group.collapsedRecipeIds()));
+		for (var entry : entries) {
+			IBookmark bookmark = BookmarkJsonSerializer.withGroupId(entry.bookmark(), targetGroup);
+			addToListWithoutNotifying(bookmark, false);
+			moveBookmarkMetadataFromConfig(bookmark, entry.metadata().withGroupId(targetGroup));
+		}
+		notifyListenersOfChange();
+		saveBookmarks();
+		return targetGroup;
+	}
+
 	private final List<IBookmark> bookmarksList = new LinkedList<>();
 	private final Set<IBookmark> bookmarksSet = new HashSet<>();
 	private final BookmarkGroupManager<IBookmark> bookmarkGroups = new BookmarkGroupManager<>();
@@ -94,7 +605,7 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 			bookmarkConfig,
 			clientConfig,
 			guiHelper,
-			key -> Optional.empty()
+			null
 		);
 	}
 
@@ -117,10 +628,14 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		this.clientConfig = clientConfig;
 		this.guiHelper = guiHelper;
 		this.focusedRecipeLayoutResolver = new FocusedRecipeLayoutResolver(recipeManager);
-		this.preferredRecipeLookup = preferredRecipeLookup;
+		this.preferredRecipeLookup = preferredRecipeLookup == null ? favoriteRecipes::getFavorite : preferredRecipeLookup;
 	}
 
 	public boolean add(IBookmark value) {
+		if (isFavoritesChapter()) {
+			return value instanceof RecipeBookmark<?, ?> recipe && recipe.getDisplayRole() == RecipeIngredientRole.OUTPUT && createRecipeLayoutDrawable(recipe)
+				.map(layout -> addFavoriteProjection(new RecipeLayoutProjection(layout, Optional.of(keyOf(recipe)), Map.of()))).orElse(false);
+		}
 		if (!addToListWithoutNotifying(value, clientConfig.isAddingBookmarksToFrontEnabled())) {
 			return false;
 		}
@@ -130,27 +645,35 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 	}
 
 	public void moveBookmark(IBookmark previousBookmark, IBookmark newBookmark, int offset) {
-		if (identityIndexOf(newBookmark) < 0 || identityIndexOf(previousBookmark) < 0) {
+		int i = identityIndexOf(previousBookmark);
+		int j = identityIndexOf(newBookmark);
+		if (i < 0 || j < 0) {
 			return;
 		}
-		int i = bookmarksList.indexOf(previousBookmark);
-		int j = bookmarksList.indexOf(newBookmark);
-		int newIndex = i + offset;
-		if (newIndex == j) {
+		moveBookmarkToGroup(newBookmark, Math.floorMod(i + offset, bookmarksList.size()), bookmarkGroups.getGroupId(previousBookmark));
+	}
+
+	public void moveBookmark(IBookmark bookmark, int index) {
+		Objects.checkIndex(index, bookmarksList.size());
+		moveBookmarkToGroup(bookmark, index, bookmarkGroups.getGroupId(bookmarksList.get(index)));
+	}
+
+	private void moveBookmarkToGroup(IBookmark bookmark, int index, int targetGroupId) {
+		int oldIndex = identityIndexOf(bookmark);
+		if (oldIndex < 0 || (oldIndex == index && bookmarkGroups.getGroupId(bookmark) == targetGroupId) ||
+			!canGroupFavoriteRows(List.of(bookmark), targetGroupId)
+		) {
 			return;
 		}
-
-		if (newIndex < 0) {
-			newIndex += bookmarksList.size();
-		}
-		newIndex %= bookmarksList.size();
-
-		bookmarksList.remove(newBookmark);
-		bookmarksList.add(newIndex, newBookmark);
-		bookmarkGroups.moveItemToGroup(newBookmark, bookmarkGroups.getGroupId(previousBookmark));
-		keepRecipeBlocksContiguous(bookmarkGroups.getGroupId(newBookmark));
-		ensureRecipeBookmarkScope(newBookmark);
-
+		Set<Integer> sourceGroupIds = collectSourceGroupIds(List.of(bookmark));
+		bookmarksList.remove(oldIndex);
+		bookmarksList.add(index, bookmark);
+		bookmarkGroups.moveItemToGroup(bookmark, targetGroupId);
+		deduplicateGroup(targetGroupId);
+		keepRecipeBlocksContiguous(targetGroupId);
+		ensureRecipeBookmarkScope(bookmark);
+		sourceGroupIds.remove(targetGroupId);
+		cleanupAfterGroupChange(sourceGroupIds);
 		notifyListenersOfChange();
 		saveBookmarks();
 	}
@@ -160,7 +683,7 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 			.filter(bookmark -> identityIndexOf(bookmark) >= 0)
 			.distinct()
 			.toList();
-		if (movingBookmarks.isEmpty() ||
+		if (movingBookmarks.isEmpty() || !canGroupFavoriteRows(movingBookmarks, targetGroupId) ||
 			movingBookmarks.contains(targetBookmark) ||
 			identityIndexOf(targetBookmark) < 0
 		) {
@@ -170,37 +693,23 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		Set<Integer> sourceGroupIds = collectSourceGroupIds(movingBookmarks);
 		bookmarksList.removeAll(movingBookmarks);
 		int targetIndex = bookmarksList.indexOf(targetBookmark);
-		List<IBookmark> placedBookmarks = new ArrayList<>();
-		boolean changed = false;
 		for (IBookmark bookmark : movingBookmarks) {
-			int previousGroupId = bookmarkGroups.getGroupId(bookmark);
-			if (BookmarkGroupManager.DEFAULT_GROUP_ID == targetGroupId) {
-				if (releaseBookmarkToDefault(bookmark)) {
-					placedBookmarks.add(bookmark);
-				}
-				changed = changed || BookmarkGroupManager.DEFAULT_GROUP_ID != previousGroupId;
-			} else if (!isDuplicateInGroup(bookmark, targetGroupId)) {
-				bookmarkGroups.moveItemToGroup(bookmark, targetGroupId);
-				placedBookmarks.add(bookmark);
-				changed = true;
-			}
+			bookmarkGroups.moveItemToGroup(bookmark, targetGroupId);
 		}
-		if (targetIndex < 0) {
-			bookmarksList.addAll(placedBookmarks);
-		} else {
-			int insertionIndex = Math.max(0, Math.min(bookmarksList.size(), targetIndex + offset));
-			bookmarksList.addAll(insertionIndex, placedBookmarks);
-		}
-		for (IBookmark bookmark : placedBookmarks) {
-			ensureRecipeBookmarkScope(bookmark);
-		}
-		keepRecipeBlocksContiguous(targetGroupId);
-		if (changed) {
+		int insertionIndex = targetIndex < 0 ? bookmarksList.size() : Math.max(0, Math.min(bookmarksList.size(), targetIndex + offset));
+		bookmarksList.addAll(insertionIndex, movingBookmarks);
+		deduplicateGroup(targetGroupId);
+		sourceGroupIds.remove(targetGroupId);
+		if (!sourceGroupIds.isEmpty()) {
 			cleanupAfterGroupChange(sourceGroupIds);
 		}
 
 		notifyListenersOfChange();
 		saveBookmarks();
+	}
+
+	public void moveBookmarkToFront(IBookmark value) {
+		moveBookmark(value, 0);
 	}
 
 	public boolean contains(IBookmark value) {
@@ -219,7 +728,6 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		bookmarksSet.addAll(bookmarksList);
 	}
 
-	@Override
 	public boolean contains(ITypedIngredient<?> ingredient) {
 		return contains(IngredientBookmark.create(ingredient, ingredientManager));
 	}
@@ -241,6 +749,11 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 	}
 
 	private boolean removeBookmarkFromOverlay(IBookmark bookmark) {
+		var binding = getFavoriteBinding(bookmark);
+		if (binding.isPresent()) {
+			removeFavorite(binding.get().target());
+			return true;
+		}
 		BookmarkItemMetadata metadata = bookmarkGroups.getItemMetadata(bookmark);
 		if (metadata.recipeUid() != null && metadata.type().isRecipeAssociated()) {
 			return removeRecipeBookmark(bookmark, false);
@@ -310,11 +823,19 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		return false;
 	}
 
+	private boolean addFocusedRecipeBookmarks(IRecipeLayoutDrawable<?> layout, IFocus<?> focus, boolean preserveAmount) {
+		if (isFavoritesChapter()) {
+			var target = BookmarkItemMetadataFactory.createPermutationKey(focus.getTypedValue(), ingredientManager);
+			return addFavoriteProjection(new RecipeLayoutProjection(layout, Optional.of(target), Map.of()));
+		}
+		return addRecipeBookmarks(layout, preserveAmount);
+	}
+
 	private <T> boolean addPreferredRecipeBookmarks(ITypedIngredient<T> ingredient, List<IFocus<?>> focuses, boolean preserveAmount) {
 		BookmarkIngredientKey target = BookmarkItemMetadataFactory.createPermutationKey(ingredient, ingredientManager);
 		return preferredRecipeLookup.apply(target)
 			.flatMap(recipe -> createRecipeLayoutDrawable(recipe, focuses))
-			.map(layout -> addRecipeBookmarks(layout, preserveAmount))
+			.map(layout -> addFocusedRecipeBookmarks(layout, focuses.get(0), preserveAmount))
 			.orElse(false);
 	}
 
@@ -340,7 +861,7 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		Optional<IRecipeLayoutDrawable> recipeLayout = recipeManager.createRecipeLayoutDrawable(recipeCategory, recipe.get(), focusGroup)
 			.map(layout -> (IRecipeLayoutDrawable) layout);
 		return recipeLayout
-			.map(layout -> addRecipeBookmarks(layout, preserveAmount))
+			.map(layout -> addFocusedRecipeBookmarks(layout, focuses.get(0), preserveAmount))
 			.orElse(false);
 	}
 
@@ -349,6 +870,16 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 	}
 
 	public void toggleBookmark(IBookmark bookmark) {
+		if (isFavoritesChapter() && bookmark instanceof RecipeBookmark<?, ?> recipe && recipe.getDisplayRole() == RecipeIngredientRole.OUTPUT) {
+			var target = keyOf(recipe);
+			if (favoriteRecipes.getManualEntry(target).filter(entry -> entry.recipe().recipeUid().equals(recipe.getRecipeUid()) &&
+				entry.recipe().recipeTypeUid().equals(recipe.getRecipeCategory().getRecipeType().getUid()))
+				.isPresent()
+			) {
+				removeFavorite(target);
+				return;
+			}
+		}
 		if (remove(bookmark)) {
 			return;
 		}
@@ -364,6 +895,17 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 			return false;
 		}
 
+		if (isFavoritesChapter() && entry.get().bookmark() instanceof RecipeBookmark<?, ?> recipe) {
+			var key = keyOf(recipe);
+			if (favoriteRecipes.getManualEntry(key).filter(favorite -> favorite.recipe().recipeUid().equals(recipe.getRecipeUid()) &&
+				favorite.recipe().recipeTypeUid().equals(recipe.getRecipeCategory().getRecipeType().getUid()))
+				.isPresent()
+			) {
+				removeFavorite(key);
+				return true;
+			}
+			return addRecipeBookmarks(recipeLayout, preserveAmount);
+		}
 		Optional<IBookmark> existingRecipeBookmark = findRecipeBookmark(entry.get().metadata());
 		if (existingRecipeBookmark.isPresent()) {
 			return removeRecipeBookmark(existingRecipeBookmark.get(), true);
@@ -377,7 +919,6 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		return addIngredientBookmark(ingredient);
 	}
 
-	@Override
 	public boolean remove(ITypedIngredient<?> ingredient) {
 		return remove(IngredientBookmark.create(ingredient, ingredientManager));
 	}
@@ -388,6 +929,11 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 	}
 
 	public boolean remove(IBookmark ingredient) {
+		var binding = getFavoriteBinding(ingredient);
+		if (binding.isPresent()) {
+			removeFavorite(binding.get().target());
+			return true;
+		}
 		// Remove by identity (the instance under the mouse) and never trust
 		// set.remove alone: it can silently fail when the bookmark's hashCode
 		// drifted (mutable ItemStack NBT), leaving an orphan in the list.
@@ -416,6 +962,11 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 	}
 
 	private boolean removeRecipeBookmark(IBookmark bookmark, boolean removeFullRecipe, boolean respectCollapsedClosure) {
+		var binding = getFavoriteBinding(bookmark);
+		if (binding.isPresent()) {
+			removeFavorite(binding.get().target());
+			return true;
+		}
 		int index = identityIndexOf(bookmark);
 		if (index < 0) {
 			if (DebugConfig.isDebugModeEnabled()) {
@@ -565,6 +1116,9 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 	}
 
 	public boolean addToListWithoutNotifying(IBookmark value, boolean addToFront) {
+		if (isFavoritesChapter() && !(value instanceof RecipeBookmark<?, ?>)) {
+			return false;
+		}
 		if (contains(value)) {
 			return false;
 		}
@@ -591,7 +1145,7 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 	}
 
 	public boolean addRecipeBookmarks(IRecipeLayoutDrawable<?> recipeLayout, boolean preserveAmount) {
-		return addRecipeBookmarks(new RecipeLayoutProjection(recipeLayout), preserveAmount);
+		return addProjectedRecipeBookmarks(new RecipeLayoutProjection(recipeLayout), preserveAmount);
 	}
 
 	public boolean addRecipeBookmarks(
@@ -599,7 +1153,7 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		boolean preserveAmount,
 		Map<Integer, BookmarkIngredientKey> selectedInputKeys
 	) {
-		return addRecipeBookmarks(new RecipeLayoutProjection(recipeLayout, selectedInputKeys), preserveAmount);
+		return addProjectedRecipeBookmarks(new RecipeLayoutProjection(recipeLayout, selectedInputKeys), preserveAmount);
 	}
 
 	public boolean addRecipeBookmarks(
@@ -611,15 +1165,26 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		return addRecipeBookmarks(new RecipeLayoutProjection(recipeLayout, selectedInputKeys, filteredInputCandidates), preserveAmount);
 	}
 
+	public boolean addRecipeBookmarks(RecipeLayoutProjection projection, boolean preserveAmount) {
+		if (isFavoritesChapter()) {
+			return addFavoriteProjection(projection);
+		}
+		List<RecipeBookmarkEntry> recipeBookmarks = recipeBookmarkEntryFactory.createRecipeBookmarkEntries(projection, preserveAmount, null);
+		if (recipeBookmarks.isEmpty()) {
+			return false;
+		}
+		addRecipeBookmarkEntries(recipeBookmarks);
+		return true;
+	}
+
 	public boolean addRecipeToGroup(int groupId, RecipeLayoutProjection projection) {
 		if (bookmarkGroups.getGroup(groupId).isEmpty()) {
 			return false;
 		}
-		List<RecipeBookmarkEntry> entries = recipeBookmarkEntryFactory.createRecipeBookmarkEntries(
-			projection,
-			false,
-			groupId == BookmarkGroupManager.DEFAULT_GROUP_ID ? null : Integer.valueOf(groupId)
-		);
+		if (isFavoritesChapter()) {
+			return addFavoriteProjection(projection, groupId);
+		}
+		List<RecipeBookmarkEntry> entries = recipeBookmarkEntryFactory.createRecipeBookmarkEntries(projection, false, groupId == BookmarkGroupManager.DEFAULT_GROUP_ID ? null : groupId);
 		if (entries.isEmpty() || entries.get(0).metadata().recipeUid() == null) {
 			return false;
 		}
@@ -636,7 +1201,7 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		return true;
 	}
 
-	private boolean addRecipeBookmarks(RecipeLayoutProjection projection, boolean preserveAmount) {
+	public boolean addProjectedRecipeBookmarks(RecipeLayoutProjection projection, boolean preserveAmount) {
 		List<RecipeBookmarkEntry> recipeBookmarks = recipeBookmarkEntryFactory.createRecipeBookmarkEntries(projection, preserveAmount, null);
 		if (recipeBookmarks.isEmpty()) {
 			return false;
@@ -689,6 +1254,9 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		}
 		if (recipeBookmarks.isEmpty()) {
 			return Optional.empty();
+		}
+		if (isFavoritesChapter()) {
+			selectChapter(lastNormalChapterId);
 		}
 		return Optional.ofNullable(addRecipeBookmarkEntryGroup(title, recipeBookmarks));
 	}
@@ -775,6 +1343,10 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 	}
 
 	public void addRecipeBookmarks(List<IBookmark> recipeBookmarks) {
+		if (isFavoritesChapter()) {
+			recipeBookmarks.stream().filter(value -> value instanceof RecipeBookmark<?, ?> recipe && recipe.getDisplayRole() == RecipeIngredientRole.OUTPUT).forEach(this::add);
+			return;
+		}
 		boolean addToFront = clientConfig != null && clientConfig.isAddingBookmarksToFrontEnabled();
 		for (IBookmark recipeBookmark : recipeBookmarks) {
 			addToListWithoutNotifying(recipeBookmark, addToFront);
@@ -815,13 +1387,15 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 			return existingIndex;
 		}
 		BookmarkItemMetadata metadata = recipeBookmark.metadata();
+		ItemMergeKey itemKey = getExactItemKey(recipeBookmark.bookmark());
 		for (int index = 0; index < bookmarksList.size(); index++) {
 			BookmarkItemMetadata existingMetadata = bookmarkGroups.getItemMetadata(bookmarksList.get(index));
 			if (existingMetadata.type() == metadata.type() &&
 				existingMetadata.groupId() == metadata.groupId() &&
 				Objects.equals(existingMetadata.recipeTypeUid(), metadata.recipeTypeUid()) &&
 				Objects.equals(existingMetadata.recipeUid(), metadata.recipeUid()) &&
-				existingMetadata.permutations().equals(metadata.permutations())
+				existingMetadata.permutations().equals(metadata.permutations()) &&
+				Objects.equals(getExactItemKey(bookmarksList.get(index)), itemKey)
 			) {
 				return index;
 			}
@@ -872,7 +1446,18 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		int firstIndex = bookmarksList.indexOf(recipeBookmarks.get(0));
 		bookmarksList.removeAll(recipeBookmarks);
 		int insertionIndex = Math.max(0, Math.min(firstIndex, bookmarksList.size()));
-		bookmarksList.addAll(insertionIndex, recipeBookmarks);
+		List<IBookmark> ordered = new ArrayList<>(recipeBookmarks.size());
+		for (IBookmark bookmark : recipeBookmarks) {
+			if (bookmarkGroups.getItemMetadata(bookmark).type() == BookmarkItemType.RESULT) {
+				ordered.add(bookmark);
+			}
+		}
+		for (IBookmark bookmark : recipeBookmarks) {
+			if (bookmarkGroups.getItemMetadata(bookmark).type() != BookmarkItemType.RESULT) {
+				ordered.add(bookmark);
+			}
+		}
+		bookmarksList.addAll(insertionIndex, ordered);
 	}
 
 	private static boolean matchesRecipeBlock(BookmarkItemMetadata metadata, RecipeBlockKey key) {
@@ -900,6 +1485,9 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 	}
 
 	public int addRecipeBookmarkGroup(String title, List<IBookmark> recipeBookmarks) {
+		if (isFavoritesChapter()) {
+			return importFavoriteGroup(new BookmarkGroup(0, title), recipeBookmarks.stream().map(row -> BookmarkConfigEntry.bookmark(row, createDefaultMetadata(row, 0))).toList()).orElse(BookmarkGroupManager.DEFAULT_GROUP_ID);
+		}
 		if (recipeBookmarks.isEmpty()) {
 			return BookmarkGroupManager.DEFAULT_GROUP_ID;
 		}
@@ -1062,8 +1650,7 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		for (IBookmark bookmark : bookmarksList) {
 			if (bookmark instanceof RecipeBookmark<?, ?> recipeBookmark) {
 				if (BookmarkGroupManager.DEFAULT_GROUP_ID == bookmarkGroups.getGroupId(bookmark) &&
-					recipeBookmark.getRecipeCategory().getRecipeType().equals(recipeType) &&
-					recipeBookmark.getRecipe().equals(recipe)
+					recipeBookmark.isRecipe(recipeType, recipe)
 				) {
 					@SuppressWarnings("unchecked")
 					RecipeBookmark<R, ?> castBookmark = (RecipeBookmark<R, ?>) recipeBookmark;
@@ -1299,7 +1886,13 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		return groupId;
 	}
 
-	public void addMissingRecipeChainGroup(int sourceGroupId, List<RecipeChainTooltipModel.Item> missingItems) {
+	public void addMissingRecipeChainGroup(
+		int sourceGroupId,
+		List<RecipeChainTooltipModel.Item> missingItems
+	) {
+		if (isFavoritesChapter()) {
+			return;
+		}
 		BookmarkGroup sourceGroup = bookmarkGroups.getGroup(sourceGroupId).orElseThrow();
 		int groupId = bookmarkGroups.createGroup(sourceGroup.title());
 		for (var item : missingItems) {
@@ -1319,13 +1912,50 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		saveBookmarks();
 	}
 
+	private boolean canGroupFavoriteRows(List<IBookmark> rows, int destination) {
+		if (!isFavoritesChapter()) {
+			return true;
+		}
+		var moving = new HashSet<>(rows);
+		record RecipeGroup(int groupId, ResourceLocation category, ResourceLocation recipe) {}
+		Set<RecipeGroup> movingRecipes = new HashSet<>();
+		for (var row : rows) {
+			var info = bookmarkGroups.getItemMetadata(row);
+			if (info.groupId() != destination) {
+				movingRecipes.add(new RecipeGroup(info.groupId(), info.recipeTypeUid(), info.recipeUid()));
+			}
+		}
+		for (var row : bookmarksList) {
+			var info = bookmarkGroups.getItemMetadata(row);
+			if (!moving.contains(row) && movingRecipes.contains(new RecipeGroup(info.groupId(), info.recipeTypeUid(), info.recipeUid()))) {
+				return false;
+			}
+		}
+		Set<FocusedRecipe> recipes = new HashSet<>();
+		for (var favorite : activeFavorites.entrySet()) {
+			if (moving.contains(favorite.getKey()) || bookmarkGroups.getGroupId(favorite.getKey()) == destination) {
+				if (!recipes.add(favorite.getValue().recipe())) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
 	public int createGroupForBookmarks(String title, List<IBookmark> bookmarks) {
+		if (!canGroupFavoriteRows(bookmarks, -1)) {
+			return BookmarkGroupManager.DEFAULT_GROUP_ID;
+		}
+		Set<Integer> sourceGroupIds = collectSourceGroupIds(bookmarks);
 		int groupId = bookmarkGroups.createGroup(title);
 		for (IBookmark bookmark : bookmarks) {
 			if (identityIndexOf(bookmark) >= 0) {
 				bookmarkGroups.moveItemToGroup(bookmark, groupId);
-				ensureRecipeBookmarkScope(bookmark);
 			}
+		}
+		deduplicateGroup(groupId);
+		if (!sourceGroupIds.isEmpty()) {
+			cleanupAfterGroupChange(sourceGroupIds);
 		}
 		notifyListenersOfChange();
 		saveBookmarks();
@@ -1333,57 +1963,26 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 	}
 
 	public void moveBookmarkToGroup(IBookmark bookmark, int groupId) {
-		if (identityIndexOf(bookmark) >= 0) {
-			Set<Integer> sourceGroupIds = collectSourceGroupIds(List.of(bookmark));
-			boolean changed = false;
-			if (BookmarkGroupManager.DEFAULT_GROUP_ID == groupId) {
-				int previousGroupId = bookmarkGroups.getGroupId(bookmark);
-				if (BookmarkGroupManager.DEFAULT_GROUP_ID != previousGroupId) {
-					releaseBookmarkToDefault(bookmark);
-					changed = true;
-				}
-			} else if (!isDuplicateInGroup(bookmark, groupId)) {
-				if (groupId != bookmarkGroups.getGroupId(bookmark)) {
-					bookmarkGroups.moveItemToGroup(bookmark, groupId);
-					ensureRecipeBookmarkScope(bookmark);
-					changed = true;
-				}
-			}
-			if (changed) {
-				cleanupAfterGroupChange(sourceGroupIds);
-			}
-			notifyListenersOfChange();
-			saveBookmarks();
-		}
+		moveBookmarksToGroup(List.of(bookmark), groupId);
 	}
 
 	public boolean moveBookmarksToGroup(List<IBookmark> bookmarks, int groupId) {
 		List<IBookmark> movingBookmarks = bookmarks.stream()
-			.filter(bookmark -> identityIndexOf(bookmark) >= 0)
+			.filter(bookmark -> identityIndexOf(bookmark) >= 0 && bookmarkGroups.getGroupId(bookmark) != groupId)
 			.distinct()
 			.toList();
-		if (movingBookmarks.isEmpty()) {
+		if (movingBookmarks.isEmpty() || !canGroupFavoriteRows(movingBookmarks, groupId)) {
 			return false;
 		}
 		Set<Integer> sourceGroupIds = collectSourceGroupIds(movingBookmarks);
-		boolean changed = false;
 		for (IBookmark bookmark : movingBookmarks) {
-			if (BookmarkGroupManager.DEFAULT_GROUP_ID == groupId) {
-				int previousGroupId = bookmarkGroups.getGroupId(bookmark);
-				releaseBookmarkToDefault(bookmark);
-				changed = changed || BookmarkGroupManager.DEFAULT_GROUP_ID != previousGroupId;
-			} else if (!isDuplicateInGroup(bookmark, groupId)) {
-				bookmarkGroups.moveItemToGroup(bookmark, groupId);
-				ensureRecipeBookmarkScope(bookmark);
-				changed = true;
-			}
+			bookmarkGroups.moveItemToGroup(bookmark, groupId);
 		}
-		if (changed) {
-			cleanupAfterGroupChange(sourceGroupIds);
-			notifyListenersOfChange();
-			saveBookmarks();
-		}
-		return changed;
+		deduplicateGroup(groupId);
+		cleanupAfterGroupChange(sourceGroupIds);
+		notifyListenersOfChange();
+		saveBookmarks();
+		return true;
 	}
 
 	public void addGroupFromConfig(BookmarkGroup group) {
@@ -1489,126 +2088,54 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		}
 	}
 
-	private boolean releaseBookmarkToDefault(IBookmark bookmark) {
-		int currentGroupId = bookmarkGroups.getGroupId(bookmark);
-		if (BookmarkGroupManager.DEFAULT_GROUP_ID == currentGroupId) {
-			return true;
-		}
-		BookmarkItemMetadata metadata = bookmarkGroups.getItemMetadata(bookmark);
-		if (metadata.recipeUid() != null && metadata.type().isRecipeAssociated()) {
-			Optional<RecipeMergeKey> mergeKey = createMergeKey(bookmark, metadata);
-			if (mergeKey.isPresent()) {
-				Optional<IBookmark> mergeTarget = findDefaultMergeTarget(bookmark, mergeKey.get());
-				if (mergeTarget.isPresent()) {
-					IBookmark target = mergeTarget.get();
-					BookmarkItemMetadata targetMetadata = bookmarkGroups.getItemMetadata(target);
-					bookmarkGroups.setItemMetadata(target, mergeMetadata(targetMetadata, metadata));
-					removeBookmarkWithoutNotifying(bookmark);
-					return false;
-				}
+	private void deduplicateGroup(int groupId) {
+		Set<Object> seen = new HashSet<>();
+		List<IBookmark> retained = new ArrayList<>();
+		boolean removed = bookmarksList.removeIf(bookmark -> {
+			BookmarkItemMetadata metadata = bookmarkGroups.getItemMetadata(bookmark);
+			if (metadata.groupId() != groupId) {
+				return false;
 			}
-			bookmarkGroups.moveItemToGroup(bookmark, BookmarkGroupManager.DEFAULT_GROUP_ID);
-			ensureRecipeBookmarkScope(bookmark);
+			Object key = createMergeKey(bookmark, metadata)
+				.orElseGet(() -> bookmark instanceof IngredientBookmark<?> ingredient ? ingredient.withEqualityScope(null) : bookmark);
+			if (seen.add(key)) {
+				retained.add(bookmark);
+				return false;
+			}
+			bookmarkGroups.removeItem(bookmark);
 			return true;
+		});
+		// Apply scope changes after removing duplicates, since changing scope can replace a bookmark.
+		retained.forEach(this::ensureRecipeBookmarkScope);
+		if (removed) {
+			rebuildBookmarksSet();
 		}
-		Optional<IBookmark> identicalDefaultBookmark = findIdenticalDefaultBookmark(bookmark);
-		if (identicalDefaultBookmark.isPresent()) {
-			removeBookmarkWithoutNotifying(bookmark);
-			return false;
-		}
-		bookmarkGroups.moveItemToGroup(bookmark, BookmarkGroupManager.DEFAULT_GROUP_ID);
-		ensureRecipeBookmarkScope(bookmark);
-		return true;
+		keepRecipeBlocksContiguous(groupId);
 	}
 
-	private Optional<IBookmark> findIdenticalDefaultBookmark(IBookmark bookmark) {
-		IBookmark unscoped = bookmark instanceof IngredientBookmark<?> ingredient ? ingredient.withEqualityScope(null) : bookmark;
-		return bookmarksList.stream()
-			.filter(candidate -> candidate != bookmark)
-			.filter(candidate -> BookmarkGroupManager.DEFAULT_GROUP_ID == bookmarkGroups.getGroupId(candidate))
-			.filter(candidate -> candidate.equals(unscoped))
-			.findFirst();
-	}
-
-	private Optional<IBookmark> findDefaultMergeTarget(IBookmark source, RecipeMergeKey mergeKey) {
-		return bookmarksList.stream()
-			.filter(candidate -> candidate != source)
-			.filter(candidate -> BookmarkGroupManager.DEFAULT_GROUP_ID == bookmarkGroups.getGroupId(candidate))
-			.filter(candidate -> {
-				BookmarkItemMetadata metadata = bookmarkGroups.getItemMetadata(candidate);
-				return createMergeKey(candidate, metadata)
-					.map(mergeKey::equals)
-					.orElse(false);
-			})
-			.findFirst();
-	}
-
-	private boolean isDuplicateInGroup(IBookmark bookmark, int groupId) {
-		if (bookmark instanceof IngredientBookmark<?> ingredient) {
-			IngredientBookmark<?> scoped = ingredient.withEqualityScope(groupId);
-			return bookmarksList.stream()
-				.filter(candidate -> candidate != bookmark)
-				.filter(candidate -> groupId == bookmarkGroups.getGroupId(candidate))
-				.anyMatch(scoped::equals);
-		}
-		BookmarkItemMetadata metadata = bookmarkGroups.getItemMetadata(bookmark);
-		Optional<RecipeMergeKey> mergeKey = createMergeKey(bookmark, metadata);
-		if (mergeKey.isEmpty()) {
-			return false;
-		}
-		RecipeMergeKey key = mergeKey.get();
-		return bookmarksList.stream()
-			.filter(candidate -> candidate != bookmark)
-			.filter(candidate -> groupId == bookmarkGroups.getGroupId(candidate))
-			.anyMatch(candidate -> createMergeKey(candidate, bookmarkGroups.getItemMetadata(candidate))
-				.map(key::equals)
-				.orElse(false));
-	}
-
-	private Optional<RecipeMergeKey> createMergeKey(IBookmark bookmark, BookmarkItemMetadata metadata) {
+	private Optional<Object> createMergeKey(IBookmark bookmark, BookmarkItemMetadata metadata) {
 		ResourceLocation recipeUid = metadata.recipeUid();
 		if (recipeUid == null || !metadata.type().isRecipeAssociated()) {
 			return Optional.empty();
 		}
-		Set<BookmarkIngredientKey> slotKey = getDisplayedIngredientKey(bookmark)
-			.map(Set::of)
-			.orElse(metadata.permutations());
-		return Optional.of(new RecipeMergeKey(metadata.type(), metadata.recipeTypeUid(), recipeUid, Set.copyOf(slotKey)));
-	}
-
-	private Optional<BookmarkIngredientKey> getDisplayedIngredientKey(IBookmark bookmark) {
-		if (bookmark instanceof RecipeBookmark<?, ?> recipeBookmark) {
-			ITypedIngredient<?> ingredient = recipeBookmark.getRecipeOutput();
-			if (ingredientManager != null) {
-				return Optional.of(BookmarkItemMetadataFactory.createPermutationKey(ingredient, ingredientManager));
-			}
-			Object value = ingredient.getIngredient();
-			if (value instanceof ItemStack stack && !stack.isEmpty()) {
-				return stack.getItemHolder()
-					.unwrapKey()
-					.map(key -> new BookmarkIngredientKey(VanillaTypes.ITEM_STACK.getUid(), key.location().toString(), null));
+		Object ingredientKey = getExactItemKey(bookmark);
+		if (ingredientKey == null) {
+			if (ingredientManager != null && bookmark instanceof RecipeBookmark<?, ?> recipeBookmark) {
+				ingredientKey = Set.of(BookmarkItemMetadataFactory.createPermutationKey(recipeBookmark.getRecipeOutput(), ingredientManager));
+			} else {
+				ingredientKey = metadata.permutations();
 			}
 		}
-		return Optional.empty();
+		return Optional.of(new RecipeMergeKey(metadata.type(), metadata.recipeTypeUid(), recipeUid, ingredientKey));
 	}
 
-	private static BookmarkItemMetadata mergeMetadata(BookmarkItemMetadata existing, BookmarkItemMetadata released) {
-		long chance = Math.min(existing.chance(), released.chance());
-		Set<BookmarkIngredientKey> permutations = new LinkedHashSet<>(existing.permutations());
-		permutations.addAll(released.permutations());
-		return new BookmarkItemMetadata(
-			BookmarkGroupManager.DEFAULT_GROUP_ID,
-			existing.type(),
-			1,
-			released.factor(),
-			chance,
-			existing.recipeTypeUid(),
-			existing.recipeUid(),
-			Set.copyOf(permutations),
-			existing.containerItem(),
-			existing.containerItemCraftingUses(),
-			existing.brokenContainerItem()
-		);
+	private static @Nullable ItemMergeKey getExactItemKey(IBookmark bookmark) {
+		if (bookmark instanceof RecipeBookmark<?, ?> recipeBookmark &&
+			recipeBookmark.getRecipeOutput().getIngredient() instanceof ItemStack stack
+		) {
+			return new ItemMergeKey(stack.getItem(), stack.getTag());
+		}
+		return null;
 	}
 
 	private void ensureRecipeBookmarkScope(IBookmark bookmark) {
@@ -1635,6 +2162,10 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		int index = identityIndexOf(oldBookmark);
 		if (index < 0) {
 			return;
+		}
+		var favorite = activeFavorites.remove(oldBookmark);
+		if (favorite != null) {
+			activeFavorites.put(replacement, favorite);
 		}
 		// Never gate on the set: set.remove can fail when hashCode drifted
 		// (mutable ItemStack NBT), and set.add can fail on equals-duplicates.
@@ -1783,6 +2314,35 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		return changed;
 	}
 
+	public boolean cycleBookmarkPermutation(IBookmark bookmark, long shift) {
+		if (!bookmarksSet.contains(bookmark) || shift == 0 || ingredientManager == null) {
+			return false;
+		}
+		BookmarkItemMetadata metadata = bookmarkGroups.getItemMetadata(bookmark);
+		List<BookmarkIngredientKey> permutations = new ArrayList<>(metadata.permutations());
+		if (permutations.size() <= 1) {
+			return false;
+		}
+		ITypedIngredient<?> currentIngredient = bookmark.getElement().getTypedIngredient();
+		if (currentIngredient == null) {
+			return false;
+		}
+		BookmarkIngredientKey currentKey = BookmarkItemMetadataFactory.createPermutationKey(currentIngredient, ingredientManager);
+		if (isFavoritesChapter() && metadata.type().recipeRole() == RecipeIngredientRole.INPUT) {
+			getFavoriteBinding(bookmark).ifPresent(entry -> entry.inputs().values().stream()
+				.filter(input -> input.selected().equals(currentKey)).forEach(input -> permutations.retainAll(input.permutations())));
+			if (permutations.size() <= 1) {
+				return false;
+			}
+		}
+		int currentIndex = permutations.indexOf(currentKey);
+		if (currentIndex < 0) {
+			currentIndex = 0;
+		}
+		int nextIndex = Math.floorMod(currentIndex - (int) Math.signum(shift), permutations.size());
+		return selectBookmarkPermutation(bookmark, permutations.get(nextIndex), false).isPresent();
+	}
+
 	public Optional<IBookmark> selectBookmarkPermutation(IBookmark bookmark, BookmarkIngredientKey selected, boolean synchronize) {
 		var replacement = applyBookmarkPermutation(bookmark, selected, synchronize);
 		replacement.ifPresent(value -> Optional.ofNullable(candidateSource.get()).ifPresent(source -> source.replaceBookmark(bookmark, value)));
@@ -1820,8 +2380,9 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		}
 		if (metadata.type().recipeRole() == RecipeIngredientRole.INPUT) {
 			List<BookmarkRecipeSelection.Choice> choices = new ArrayList<>();
-			for (int entryIndex = 0; entryIndex < bookmarksList.size(); entryIndex++) {
-				IBookmark entry = bookmarksList.get(entryIndex);
+			for (var iterator = bookmarksList.listIterator(); iterator.hasNext();) {
+				int entryIndex = iterator.nextIndex();
+				IBookmark entry = iterator.next();
 				var info = bookmarkGroups.getItemMetadata(entry);
 				if (entry != bookmark && (!synchronize || metadata.recipeUid() == null ||
 					info.groupId() != metadata.groupId() ||
@@ -1902,10 +2463,10 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		if (replacements.keySet().stream().anyMatch(bookmark -> bookmarksSet.contains(bookmark) && !bySource.containsKey(bookmark))) {
 			return false;
 		}
-		int insertAt = bySource.keySet().stream().mapToInt(bookmarksList::indexOf).filter(i -> i >= 0).min().orElse(-1);
-		if (insertAt < 0) {
+		if (isFavoritesChapter() && !updateFavoriteInputChoices(bySource)) {
 			return false;
 		}
+		int insertAt = bySource.keySet().stream().mapToInt(bookmarksList::indexOf).min().orElseThrow();
 		for (IBookmark source : bySource.keySet()) {
 			removeBookmarkWithoutNotifying(source);
 		}
@@ -1919,6 +2480,33 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		return true;
 	}
 
+	private boolean updateFavoriteInputChoices(Map<IBookmark, List<BookmarkRecipeSelection.Choice>> bySource) {
+		Map<FavoriteRecipeStore.Entry, List<BookmarkRecipeSelection.Choice>> changes = new HashMap<>();
+		for (var source : bySource.entrySet()) {
+			getFavoriteBinding(source.getKey()).ifPresent(entry -> changes.computeIfAbsent(entry, ignored -> new ArrayList<>()).addAll(source.getValue()));
+		}
+		Map<BookmarkIngredientKey, FavoriteRecipeStore.Entry> updated = new HashMap<>();
+		for (var change : changes.entrySet()) {
+			var entry = change.getKey();
+			var inputs = new LinkedHashMap<>(entry.inputs());
+			for (var slot : entry.inputs().entrySet()) {
+				var before = slot.getValue();
+				for (var choice : change.getValue()) {
+					if ((choice.inputSlot() == -1 || choice.inputSlot() == slot.getKey()) && choice.before().equals(before.selected())) {
+						if (!before.permutations().contains(choice.after())) {
+							return false;
+						}
+						inputs.put(slot.getKey(), new FavoriteRecipeStore.FavoriteSlotInput(choice.after(), before.permutations()));
+						break;
+					}
+				}
+			}
+			updated.put(entry.target(), new FavoriteRecipeStore.Entry(entry.target(), entry.recipe(), inputs));
+		}
+		activeFavorites.replaceAll((row, entry) -> updated.getOrDefault(entry.target(), entry));
+		return true;
+	}
+
 	private static boolean mergeInputChoice(Map<IBookmark, BookmarkItemMetadata> entries, IBookmark bookmark, BookmarkItemMetadata metadata) {
 		var previous = entries.get(bookmark);
 		if (previous != null) {
@@ -1929,23 +2517,6 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		}
 		entries.put(bookmark, metadata);
 		return true;
-	}
-
-	public boolean cycleBookmarkPermutation(IBookmark bookmark, long shift) {
-		int index = identityIndexOf(bookmark);
-		if (index < 0 || shift == 0 || ingredientManager == null) {
-			return false;
-		}
-		bookmark = bookmarksList.get(index);
-		var metadata = bookmarkGroups.getItemMetadata(bookmark);
-		List<BookmarkIngredientKey> permutations = new ArrayList<>(metadata.permutations());
-		if (permutations.size() <= 1) {
-			return false;
-		}
-		BookmarkIngredientKey current = BookmarkItemMetadataFactory.createPermutationKey(bookmark.getElement().getTypedIngredient(), ingredientManager);
-		int currentIndex = Math.max(0, permutations.indexOf(current));
-		int nextIndex = Math.floorMod(currentIndex - (int) Math.signum(shift), permutations.size());
-		return selectBookmarkPermutation(bookmark, permutations.get(nextIndex), false).isPresent();
 	}
 
 	public boolean toggleBookmarkInputCatalyst(IBookmark bookmark) {
@@ -2214,6 +2785,10 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 	}
 
 	public void notifyListenersOfChange() {
+		if (isFavoritesChapter()) {
+			activeFavorites.keySet().retainAll(bookmarksSet);
+			favoriteRecipes.setFavorites(bookmarksList.stream().map(activeFavorites::get).filter(Objects::nonNull).toList());
+		}
 		changeVersion++;
 		bookmarkGroups.markRecipeChainDetailsDirty(bookmarksList);
 		for (SourceListChangedListener listener : listeners) {
@@ -2248,7 +2823,10 @@ public class BookmarkList implements IIngredientGridSource, IBookmarkManager {
 		BookmarkItemType type,
 		ResourceLocation recipeTypeUid,
 		ResourceLocation recipeUid,
-		Set<BookmarkIngredientKey> slotKey
+		Object ingredientKey
 	) {
+	}
+
+	private record ItemMergeKey(Item item, @Nullable CompoundTag tag) {
 	}
 }

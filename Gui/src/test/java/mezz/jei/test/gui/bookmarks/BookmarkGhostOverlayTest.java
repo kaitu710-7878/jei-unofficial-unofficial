@@ -10,11 +10,11 @@ import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.runtime.IJeiKeyMapping;
 import mezz.jei.common.input.IInternalKeyMappings;
+import mezz.jei.common.input.InputPhase;
+import mezz.jei.common.input.UserInput;
 import mezz.jei.gui.bookmarks.hotkeys.BookmarkGhostOverlay;
 import mezz.jei.gui.bookmarks.hotkeys.BookmarkHotkeyAction;
 import mezz.jei.gui.bookmarks.hotkeys.BookmarkRecipeOverlayPlan;
-import mezz.jei.gui.input.InputType;
-import mezz.jei.gui.input.UserInput;
 import mezz.jei.gui.recipes.RecipeGhostOverlayInputHandler;
 import net.minecraft.world.item.crafting.SmeltingRecipe;
 import org.junit.jupiter.api.Test;
@@ -85,9 +85,9 @@ public class BookmarkGhostOverlayTest {
 			new Class<?>[]{IInternalKeyMappings.class},
 			(proxy, method, args) -> "getOverlayRecipe".equals(method.getName()) ? overlayKey : null
 		);
-		UserInput input = new UserInput(InputConstants.UNKNOWN, 10, 10, 0, InputType.SIMULATE);
+		UserInput input = new UserInput(InputConstants.UNKNOWN, 10, 10, 0, InputPhase.PRESS);
 
-		var result = handler.handleUserInput(null, input, keyMappings);
+		var result = handler.beginInput(null, input, keyMappings);
 		assertTrue(activatorCalled.get());
 		assertTrue(activatedCallback.get());
 		assertTrue(result.isEmpty());

@@ -1,5 +1,7 @@
 package mezz.jei.gui.overlay.ingredients;
 
+import mezz.jei.common.gui.GuiRenderLayers;
+
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -10,6 +12,7 @@ import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.ingredients.rendering.BatchRenderElement;
+import mezz.jei.api.ingredients.rendering.IIngredientRenderContext;
 import mezz.jei.api.runtime.IEditModeConfig;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.common.Internal;
@@ -21,7 +24,7 @@ import mezz.jei.common.util.SafeIngredientUtil;
 import mezz.jei.common.collect.ListMultiMap;
 import mezz.jei.gui.bookmarks.BookmarkSlotBorder;
 import mezz.jei.gui.collapsible.CollapsedGroupElement;
-import mezz.jei.gui.input.MouseUtil;
+import mezz.jei.common.input.MouseUtil;
 import mezz.jei.gui.overlay.IngredientListSlotContext;
 import mezz.jei.gui.overlay.bookmarks.BookmarkSlotVisuals;
 import mezz.jei.gui.overlay.elements.IElement;
@@ -394,45 +397,55 @@ public class IngredientListRenderer {
 		return slot.getArea().getY();
 	}
 
-	private static float calculateSlotTextScale(Font font, ImmutableRect2i area, String text) {
+	private static float calculateSlotTextScale(Font font, ImmutableRect2i area, String text, float maxScale) {
 		int rawWidth = font.width(text);
 		int maxAllowedWidth = Math.max(1, area.getWidth() - 2);
-		float scale = BOOKMARK_SLOT_TEXT_SCALE;
+		float scale = maxScale;
 		if (rawWidth * scale > maxAllowedWidth) {
 			scale = (float) maxAllowedWidth / (float) rawWidth;
 		}
-		return Math.min(scale, BOOKMARK_SLOT_TEXT_SCALE);
+		return Math.min(scale, maxScale);
 	}
 
 	private static void drawTopLeftText(GuiGraphics guiGraphics, Font font, ImmutableRect2i area, String text, int color) {
-		float scale = calculateSlotTextScale(font, area, text);
-		drawFittedScaledText(guiGraphics, font, text, area.getX() + 1, area.getY() + 1, scale, color);
+		float baseScale = Internal.getClientConfigs().getClientConfig().bookmarkAmountFontScale().get() / 100f;
+		float scale = calculateSlotTextScale(font, area, text, baseScale);
+		drawScaledText(guiGraphics, font, text, area.getX() + 1, area.getY() + 1, color, scale);
 	}
 
 	private static void drawTopRightText(GuiGraphics guiGraphics, Font font, ImmutableRect2i area, String text, int color) {
-		float scale = calculateSlotTextScale(font, area, text);
+		float scale = calculateSlotTextScale(font, area, text, BOOKMARK_SLOT_TEXT_SCALE);
 		int textWidth = Math.round(font.width(text) * scale);
 		int x = Math.max(area.getX() + 1, area.getX() + area.getWidth() - 1 - textWidth);
-		drawFittedScaledText(guiGraphics, font, text, x, area.getY() + 1, scale, color);
+		drawScaledText(guiGraphics, font, text, x, area.getY() + 1, color, scale);
 	}
 
 	private static void drawBottomLeftText(GuiGraphics guiGraphics, Font font, ImmutableRect2i area, String text, int color) {
-		float scale = calculateSlotTextScale(font, area, text);
+		float scale = calculateSlotTextScale(font, area, text, BOOKMARK_SLOT_TEXT_SCALE);
 		int y = area.getY() + area.getHeight() - 1 - Math.round(font.lineHeight * scale);
-		drawFittedScaledText(guiGraphics, font, text, area.getX() + 1, y, scale, color);
+		drawScaledText(guiGraphics, font, text, area.getX() + 1, y, color, scale);
 	}
 
 	private static void drawBottomRightText(GuiGraphics guiGraphics, Font font, ImmutableRect2i area, String text, int color) {
-		float scale = calculateSlotTextScale(font, area, text);
+		float baseScale = Internal.getClientConfigs().getClientConfig().bookmarkAmountFontScale().get() / 100f;
+		float scale = calculateSlotTextScale(font, area, text, baseScale);
 		int textWidth = Math.round(font.width(text) * scale);
 		int x = Math.max(area.getX() + 1, area.getX() + area.getWidth() - 1 - textWidth);
 		int y = area.getY() + area.getHeight() - 1 - Math.round(font.lineHeight * scale);
-		drawFittedScaledText(guiGraphics, font, text, x, y, scale, color);
+		drawScaledText(guiGraphics, font, text, x, y, color, scale);
 	}
 
-	private static void drawFittedScaledText(GuiGraphics guiGraphics, Font font, String text, int x, int y, float scale, int color) {
+	private static int scaledTextWidth(Font font, String text) {
+		return Math.round(font.width(text) * BOOKMARK_SLOT_TEXT_SCALE);
+	}
+
+	private static void drawScaledText(GuiGraphics guiGraphics, Font font, String text, int x, int y, int color) {
+		drawScaledText(guiGraphics, font, text, x, y, color, BOOKMARK_SLOT_TEXT_SCALE);
+	}
+
+	private static void drawScaledText(GuiGraphics guiGraphics, Font font, String text, int x, int y, int color, float scale) {
 		guiGraphics.pose().pushPose();
-		guiGraphics.pose().translate(x, y, OVERLAY_DECORATION_Z);
+		guiGraphics.pose().translate(x, y, GuiRenderLayers.OVERLAY_DECORATION_Z);
 		guiGraphics.pose().scale(scale, scale, 1);
 		guiGraphics.drawString(font, text, 0, 0, color, true);
 		guiGraphics.pose().popPose();
@@ -444,7 +457,7 @@ public class IngredientListRenderer {
 		IIngredientRenderer<T> ingredientRenderer = ingredientManager.getIngredientRenderer(type);
 		@SuppressWarnings("unchecked")
 		List<BatchRenderElement<T>> elements = (List<BatchRenderElement<T>>) (Object) entry.getValue();
-		SafeIngredientUtil.renderBatch(guiGraphics, type, ingredientRenderer, elements);
+		SafeIngredientUtil.renderBatch(guiGraphics, type, ingredientRenderer, elements, IIngredientRenderContext.INGREDIENT);
 	}
 
 	private void renderEditMode(GuiGraphics guiGraphics) {

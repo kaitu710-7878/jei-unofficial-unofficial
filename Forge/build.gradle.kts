@@ -1,3 +1,5 @@
+import mezz.jei.gradle.gradleProperty
+import mezz.jei.gradle.WriteClientOptions
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 import org.slf4j.event.Level
@@ -12,21 +14,34 @@ plugins {
 	id("net.mezzdev.modshade")
 }
 
+repositories {
+	maven("https://maven.blamejared.com/") {
+		content { includeGroup("net.mezzdev.config") }
+	}
+}
+
 // gradle.properties
-val curseHomepageUrl: String by extra
-val curseProjectId: String by extra
-val forgeVersion: String by extra
-val jUnitVersion: String by extra
-val minecraftVersion: String by extra
-val minecraftVersionRangeStart: String by extra
-val modGroup: String by extra
-val modId: String by extra
-val modJavaVersion: String by extra
-val parchmentMinecraftVersion: String by extra
-val parchmentVersionForge: String by extra
-val modrinthId: String by extra
-val bakedSubstringIndexVersion: String by extra
-val suffixtreeVersion: String by extra
+val curseHomepageUrl = gradleProperty("curseHomepageUrl")
+val curseProjectId = gradleProperty("curseProjectId")
+val forgeVersion = gradleProperty("forgeVersion")
+val jUnitVersion = gradleProperty("jUnitVersion")
+val minecraftVersion = gradleProperty("minecraftVersion")
+val minecraftVersionRangeStart = gradleProperty("minecraftVersionRangeStart")
+val modGroup = gradleProperty("modGroup")
+val modId = gradleProperty("modId")
+val modJavaVersion = gradleProperty("modJavaVersion")
+val parchmentMinecraftVersion = gradleProperty("parchmentMinecraftVersion")
+val parchmentVersionForge = gradleProperty("parchmentVersionForge")
+val modrinthId = gradleProperty("modrinthId")
+val mezzConfigCurseForgeProjectSlug = gradleProperty("mezzConfigCurseForgeProjectSlug")
+val mezzConfigModrinthProjectId = gradleProperty("mezzConfigModrinthProjectId")
+val mezzConfigGuiCurseForgeProjectSlug = gradleProperty("mezzConfigGuiCurseForgeProjectSlug")
+val mezzConfigGuiModrinthProjectId = gradleProperty("mezzConfigGuiModrinthProjectId")
+val deduplicatingRunnerVersion = gradleProperty("deduplicatingRunnerVersion")
+val mezzConfigApiDependency: String by rootProject.extra
+val mezzConfigForgeDependency: String by rootProject.extra
+val mezzConfigGuiApiDependency: String by rootProject.extra
+val mezzConfigGuiForgeDependency: String by rootProject.extra
 
 val forgeArtifactVersion = "${minecraftVersion}-${forgeVersion}"
 
@@ -35,7 +50,7 @@ val modrinthToken: String? by project
 // set by ORG_GRADLE_PROJECT_curseforgeApikey in Jenkinsfile
 val curseforgeApikey: String? by project
 
-val baseArchivesName = "JEIunofficial-unofficial-${minecraftVersion}-forge"
+val baseArchivesName = "JEIunofficial-${minecraftVersion}-forge"
 base {
 	archivesName.set(baseArchivesName)
 }
@@ -43,6 +58,12 @@ base {
 val gameTestSourceSet = sourceSets.create("gameTest") {
 	compileClasspath += sourceSets.main.get().output
 	runtimeClasspath += sourceSets.main.get().output
+}
+
+val clientGameTestSourceSet = sourceSets.create("clientGameTest") {
+	java.srcDir(project(":Common").layout.projectDirectory.dir("src/clientTestFixtures/java"))
+	compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
+	runtimeClasspath += sourceSets.main.get().runtimeClasspath
 }
 
 sourceSets {
@@ -55,6 +76,10 @@ sourceSets {
 }
 
 configurations.named(gameTestSourceSet.implementationConfigurationName) {
+	extendsFrom(configurations.implementation.get())
+}
+
+configurations.named(clientGameTestSourceSet.implementationConfigurationName) {
 	extendsFrom(configurations.implementation.get())
 }
 
@@ -114,15 +139,17 @@ repositories {
 }
 
 dependencies {
+	compileOnly(mezzConfigApiDependency)
+	modRuntimeOnly(mezzConfigForgeDependency)
+	compileOnly(mezzConfigGuiApiDependency)
+	modRuntimeOnly(mezzConfigGuiForgeDependency)
 	dependencyProjects.forEach {
 		compileOnly(it)
 		testImplementation(it)
 		add(gameTestSourceSet.implementationConfigurationName, it)
+		add(clientGameTestSourceSet.implementationConfigurationName, it)
 	}
-	modShadeImplementation("net.mezzdev:baked-substring-index:${bakedSubstringIndexVersion}") {
-		isTransitive = false
-	}
-	modShadeImplementation("net.mezzdev:suffixtree:${suffixtreeVersion}") {
+	modShadeImplementation("net.mezzdev:deduplicating-runner:${deduplicatingRunnerVersion}") {
 		isTransitive = false
 	}
 	// Optional mod integrations (compile-only; guarded by CompatUtil.createIfLoaded at runtime).
@@ -133,6 +160,8 @@ dependencies {
 	modCompileOnly("maven.modrinth:tinkers-construct:3.11.2.166")
 	changelogHtml(project(":Changelog"))
 	changelogMarkdown(project(":Changelog"))
+	testImplementation(mezzConfigApiDependency)
+	testImplementation(mezzConfigForgeDependency)
 	testImplementation(
 		group = "org.junit.jupiter",
 		name = "junit-jupiter",
@@ -155,7 +184,7 @@ legacyForge {
 
 	enable {
 		setForgeVersion(forgeArtifactVersion)
-		setEnabledSourceSets(setOf(sourceSets.main.get(), sourceSets.test.get(), gameTestSourceSet))
+		setEnabledSourceSets(setOf(sourceSets.main.get(), sourceSets.test.get(), gameTestSourceSet, clientGameTestSourceSet))
 		// The default CI binary path keeps invalid Forge jar signatures that break unit tests.
 		setDisableRecompilation(false)
 	}
@@ -171,9 +200,28 @@ legacyForge {
 		create("${modId}debug") {
 			sourceSet(debugProject.sourceSets.main.get())
 		}
+		create("jei_client_tests") {
+			sourceSet(clientGameTestSourceSet)
+		}
 	}
 
 	runs {
+		configureEach {
+			if (name.startsWith("client")) {
+				programArguments.addAll("--mixin.config", "jei.forge.mixins.json")
+			}
+			loadedMods.set(setOf(legacyForge.mods.getByName(modId), legacyForge.mods.getByName("${modId}debug")))
+		}
+		create("clientGameTest") {
+			client()
+			sourceSet = clientGameTestSourceSet
+			loadedMods.set(setOf(legacyForge.mods.getByName(modId), legacyForge.mods.getByName("jei_client_tests")))
+			gameDirectory = file("run/clientGameTest")
+			logLevel = Level.INFO
+			systemProperty("jei.forge.clientTest", providers.gradleProperty("jeiForgeClientTestSuite").orElse("all").get())
+			systemProperty("jei.test.serverLaunch", layout.buildDirectory.file("clientGameTest/server-launch.properties").get().asFile.absolutePath)
+			programArguments.addAll("--username", "JeiClientTest", "--width", "1280", "--height", "720")
+		}
 		create("clientDev") {
 			client()
 			systemProperty("forge.logging.console.level", "debug")
@@ -219,7 +267,39 @@ tasks.named("runGameTestServer") {
 	dependsOn(copyGameTestStructures)
 }
 
+val writeClientGameTestOptions = tasks.register<WriteClientOptions>("writeClientGameTestOptions") {
+	templateFile.set(layout.projectDirectory.file("src/clientGameTest/templates/options.txt"))
+	optionsFile.set(layout.projectDirectory.file("run/clientGameTest/options.txt"))
+}
+
+val serverRun = tasks.named<JavaExec>("runServer")
+val writeClientTestServerLaunch = tasks.register<WriteProperties>("writeClientTestServerLaunch") {
+	destinationFile.set(layout.buildDirectory.file("clientGameTest/server-launch.properties"))
+	dependsOn(serverRun.map { it.taskDependencies.getDependencies(it) })
+	property("java", serverRun.flatMap { it.javaLauncher }.map { it.executablePath.asFile.absolutePath })
+	property("modClasses", legacyForge.runs.getByName("server").environment.map { it["MOD_CLASSES"].orEmpty() })
+	val serverClasspath = sourceSets.main.get().runtimeClasspath
+	property("arguments", serverRun.map { run ->
+		(run.allJvmArgs + listOf("-cp", serverClasspath.asPath, run.mainClass.get()) + run.args.orEmpty())
+			.joinToString("\n")
+	})
+}
+
+val cleanClientGameTestResults = tasks.register<Delete>("cleanClientGameTestResults") {
+	delete(layout.buildDirectory.dir("test-results/forge-client-startup"))
+}
+
+tasks.named("runClientGameTest") {
+	dependsOn(writeClientGameTestOptions, writeClientTestServerLaunch, cleanClientGameTestResults)
+}
+
+tasks.check {
+	dependsOn("runGameTestServer")
+	dependsOn(tasks.named(clientGameTestSourceSet.compileJavaTaskName))
+}
+
 tasks.jar {
+	manifest.attributes("MixinConfigs" to "jei.forge.mixins.json")
 	from(sourceSets.main.get().output)
 	for (p in dependencyProjects) {
 		from(p.sourceSets.main.get().output)
@@ -239,7 +319,11 @@ val sourcesJarTask = tasks.named<Jar>("sourcesJar") {
 
 val reobfJarTask = tasks.named<AbstractArchiveTask>("reobfJar")
 
+// Dependency module descriptors describe their original jars, not the shaded mod.
+modShade.exclude("module-info.class")
+modShade.exclude("META-INF/versions/**/module-info.class")
 val shadedJar = modShade.shadeJar()
+apply(from = "../gradle/verify-jar-bytecode.gradle")
 val shadedSourcesJar = modShade.shadeSourcesJar()
 
 publishMods {
@@ -254,6 +338,8 @@ publishMods {
 		projectId = curseProjectId
 		projectSlug = curseHomepageUrl.substringAfterLast("/")
 		accessToken.set(curseforgeApikey ?: "0")
+		requires(mezzConfigCurseForgeProjectSlug)
+		optional(mezzConfigGuiCurseForgeProjectSlug)
 		changelog.set(changelogHtml.singleFileContents())
 		changelogType = "html"
 		minecraftVersionRange {
@@ -269,6 +355,8 @@ publishMods {
 	modrinth {
 		projectId = modrinthId
 		accessToken = modrinthToken
+		requires(mezzConfigModrinthProjectId)
+		optional(mezzConfigGuiModrinthProjectId)
 		minecraftVersionRange {
 			start = minecraftVersionRangeStart
 			end = minecraftVersion
@@ -277,7 +365,25 @@ publishMods {
 	}
 }
 
+abstract class PackagedJarArgumentProvider : CommandLineArgumentProvider {
+	@get:InputFile
+	@get:PathSensitive(PathSensitivity.NONE)
+	abstract val jar: RegularFileProperty
+
+	@get:Classpath
+	abstract val classpath: ConfigurableFileCollection
+
+	override fun asArguments() = listOf(
+		"-Djei.test.packagedJar=${jar.get().asFile.absolutePath}",
+		"-Djei.test.packagedClasspath=${classpath.asPath}"
+	)
+}
+
 tasks.named<Test>("test") {
+	jvmArgumentProviders.add(objects.newInstance<PackagedJarArgumentProvider>().apply {
+		jar.set(shadedJar.flatMap { it.archiveFile })
+		classpath.from(sourceSets.test.get().runtimeClasspath, sourceSets.main.get().compileClasspath)
+	})
 	useJUnitPlatform()
 	include("mezz/jei/gui/config/**")
 	include("mezz/jei/gui/input/focus/**")
@@ -301,6 +407,27 @@ publishing {
 			artifactId = baseArchivesName
 			artifact(shadedJar)
 			artifact(shadedSourcesJar)
+
+			val dependencyInfos = listOf(
+				dependencyInfo(mezzConfigForgeDependency) + ("scope" to "runtime"),
+				dependencyInfo(mezzConfigGuiForgeDependency) + ("optional" to "true")
+			) + dependencyProjects.map {
+				mapOf(
+					"groupId" to it.group,
+					"artifactId" to it.base.archivesName.get(),
+					"version" to it.version
+				)
+			}
+
+			pom.withXml {
+				val dependenciesNode = asNode().appendNode("dependencies")
+				dependencyInfos.forEach {
+					val dependencyNode = dependenciesNode.appendNode("dependency")
+					it.forEach { (key, value) ->
+						dependencyNode.appendNode(key, value)
+					}
+				}
+			}
 		}
 	}
 	repositories {
@@ -309,6 +436,15 @@ publishing {
 			maven(deployDir)
 		}
 	}
+}
+
+fun dependencyInfo(notation: String): Map<String, String> {
+	val (groupId, artifactId, version) = notation.split(":")
+	return mapOf(
+		"groupId" to groupId,
+		"artifactId" to artifactId,
+		"version" to version
+	)
 }
 
 idea {

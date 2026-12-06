@@ -1,107 +1,303 @@
 package mezz.jei.common.config;
 
-import mezz.jei.api.runtime.config.IJeiConfigValue;
-import mezz.jei.common.config.file.IConfigListener;
+import mezz.jei.common.Internal;
+import net.mezzdev.config.api.value.IConfigValue;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 public interface IClientConfig {
-	int getConfigScreenTransparency();
+	int minRecipeGuiWidth = 198;
+
+	default int getConfigScreenTransparency() {
+		return configScreenTransparency().get();
+	}
+
+	default boolean isQuantityFieldEnabled() {
+		return quantityFieldEnabled().get();
+	}
+
+	default void addQuantityFieldEnabledListener(Consumer<Boolean> listener) {
+		Internal.registerRuntimeListenerRemoval(quantityFieldEnabled().addListener(change -> listener.accept(change.newValue())));
+	}
+
+	default boolean isShowRecipeHandlerIconEnabled() {
+		return showRecipeHandlerIconEnabled().get();
+	}
+
+	default int getFavoriteTreeDepth() {
+		return favoriteTreeDepth().get();
+	}
+
+	default BookmarkRecipeMarkerMode getBookmarkRecipeMarkerMode() {
+		return bookmarkRecipeMarkerMode().get();
+	}
+
 	int minRecipeGuiHeight = 175;
 	int defaultRecipeGuiHeight = 350;
 	int maximumRecipeGuiHeight = 7680;
 	boolean defaultCenterSearchBar = false;
 
-	boolean isCenterSearchBarEnabled();
+	IConfigValue<Boolean> overlaysEnabled();
 
-	void addCenterSearchBarEnabledListener(IConfigListener<Boolean> listener);
+	IConfigValue<SearchBarPosition> searchBarPosition();
 
-	boolean isQuantityFieldEnabled();
+	IConfigValue<Integer> maxRecipeGuiHeight();
 
-	void addQuantityFieldEnabledListener(IConfigListener<Boolean> listener);
+	IConfigValue<Boolean> quantityFieldEnabled();
 
-	void addMaxRecipeGuiHeightListener(IConfigListener<Integer> listener);
+	IConfigValue<Integer> configScreenTransparency();
 
-	boolean isLowMemorySlowSearchEnabled();
+	IConfigValue<Boolean> showRecipeHandlerIconEnabled();
 
-	void addLowMemorySlowSearchEnabledListener(IConfigListener<Boolean> listener);
+	IConfigValue<Integer> favoriteTreeDepth();
 
-	boolean isCatchRenderErrorsEnabled();
+	IConfigValue<BookmarkRecipeMarkerMode> bookmarkRecipeMarkerMode();
 
-	boolean isRecipeSyncWarningEnabled();
+	IConfigValue<Integer> bookmarkAmountFontScale();
 
-	boolean isCheatToHotbarUsingHotkeysEnabled();
+	IConfigValue<Integer> recipeGuiWidth();
 
-	boolean isAddingBookmarksToFrontEnabled();
+	IConfigValue<Integer> maxRecipeGuiColumns();
 
-	boolean isShowRecipeHandlerIconEnabled();
+	IConfigValue<RecipeGuiNavigationMode> recipeGuiNavigationMode();
 
-	int getFavoriteTreeDepth();
+	IConfigValue<Boolean> toastReflowEnabled();
 
-	boolean isBookmarkOutputAsRecipeEnabled();
+	IConfigValue<Boolean> compactInventoryEffects();
 
-	boolean isLookupFluidContentsEnabled();
+	IConfigValue<Boolean> hideIngredientsWhenNotSearching();
 
-	boolean isLookupBlockTagsEnabled();
+	IConfigValue<GiveMode> giveMode();
 
-	GiveMode getGiveMode();
+	IConfigValue<Boolean> cheatToHotbarUsingHotkeysEnabled();
 
-	boolean getShowHiddenIngredients();
+	IConfigValue<Boolean> showHiddenIngredients();
 
-	List<BookmarkTooltipFeature> getBookmarkTooltipFeatures();
+	IConfigValue<BookmarkAddPosition> bookmarkAddPosition();
 
-	boolean isHoldShiftToShowBookmarkTooltipFeaturesEnabled();
+	IConfigValue<Boolean> bookmarkOutputAsRecipe();
 
-	boolean isDragToRearrangeBookmarksEnabled();
+	IConfigValue<Boolean> bookmarkTooltipPreviewEnabled();
 
-	BookmarkRecipeMarkerMode getBookmarkRecipeMarkerMode();
+	IConfigValue<Boolean> bookmarkTooltipIngredientsEnabled();
 
-	boolean isLookupHistoryEnabled();
+	IConfigValue<Boolean> holdShiftToShowBookmarkTooltipFeaturesEnabled();
 
-	void setLookupHistoryEnabled(boolean enabled);
+	IConfigValue<Boolean> dragToRearrangeBookmarksEnabled();
 
-	void addLookupHistoryEnabledListener(IConfigListener<Boolean> listener);
+	IConfigValue<Boolean> lookupHistoryEnabled();
 
-	int getMaxLookupHistoryRows();
+	IConfigValue<Integer> maxLookupHistoryRows();
 
-	int getMaxLookupHistoryIngredients();
+	IConfigValue<Integer> maxLookupHistoryColumns();
 
-	HistoryDisplaySide getLookupHistoryDisplaySide();
+	IConfigValue<Integer> maxLookupHistoryIngredients();
 
-	void addLookupHistoryDisplaySideListener(IConfigListener<HistoryDisplaySide> listener);
+	IConfigValue<HistoryDisplaySide> lookupHistoryDisplaySide();
 
-	void addMaxLookupHistoryRowsListener(IConfigListener<Integer> listener);
+	IConfigValue<Boolean> ingredientsSummaryEnabled();
 
-	void addMaxLookupHistoryIngredientsListener(IConfigListener<Integer> listener);
+	IConfigValue<Boolean> showTagRecipesEnabled();
 
-	IJeiConfigValue<Boolean> recipeSlotCyclingEnabled();
+	IConfigValue<Boolean> catchRenderErrorsEnabled();
 
-	boolean isIngredientsSummaryEnabled();
+	IConfigValue<Boolean> recipeSyncWarningEnabled();
 
-	int getDragDelayMs();
+	IConfigValue<Boolean> lookupFluidContentsEnabled();
 
-	int getSmoothScrollRate();
+	IConfigValue<Boolean> lookupBlockTagsEnabled();
 
-	int getMaxRecipeGuiHeight();
+	IConfigValue<Boolean> showCreativeTabNamesEnabled();
 
-	List<IngredientSortStage> getIngredientSorterStages();
+	IConfigValue<Boolean> guiResizeEnabled();
 
-	void addIngredientSorterStagesListener(IConfigListener<List<IngredientSortStage>> listener);
+	IConfigValue<Integer> dragDelayMs();
 
-	Set<RecipeSorterStage> getRecipeSorterStages();
+	IConfigValue<Boolean> smoothScrollingEnabled();
 
-	void enableRecipeSorterStage(RecipeSorterStage stage);
+	IConfigValue<Integer> smoothScrollRate();
 
-	void disableRecipeSorterStage(RecipeSorterStage stage);
+	IConfigValue<Boolean> searchCompletionEnabled();
 
-	boolean isTagContentTooltipEnabled();
+	IConfigValue<Integer> maxSearchCompletionRows();
 
-	boolean getHideSingleTagContentTooltipEnabled();
+	IConfigValue<Boolean> recipeSlotCyclingEnabled();
 
-	boolean isShowTagRecipesEnabled();
+	IConfigValue<List<IngredientSortStage>> ingredientSorterStages();
 
-	boolean isShowCreativeTabNamesEnabled();
+	IConfigValue<Boolean> recipeSortingBookmarksEnabled();
 
-	boolean isToastReflowEnabled();
+	IConfigValue<Boolean> recipeSortingCraftableEnabled();
+
+	IConfigValue<Boolean> tagContentTooltipEnabled();
+
+	IConfigValue<Boolean> hideSingleTagContentTooltipEnabled();
+
+	default boolean isCenterSearchBarEnabled() {
+		return searchBarPosition().get().isCentered();
+	}
+
+	default void addCenterSearchBarEnabledListener(Consumer<SearchBarPosition> listener) {
+		addListener(searchBarPosition(), listener);
+	}
+
+	default void addMaxRecipeGuiHeightListener(Consumer<Integer> listener) {
+		addListener(maxRecipeGuiHeight(), listener);
+	}
+
+	default boolean isCatchRenderErrorsEnabled() {
+		return catchRenderErrorsEnabled().get();
+	}
+
+	default boolean isRecipeSyncWarningEnabled() {
+		return recipeSyncWarningEnabled().get();
+	}
+
+	default boolean isCheatToHotbarUsingHotkeysEnabled() {
+		return cheatToHotbarUsingHotkeysEnabled().get();
+	}
+
+	default boolean isAddingBookmarksToFrontEnabled() {
+		return bookmarkAddPosition().get().isFront();
+	}
+
+	default boolean isBookmarkOutputAsRecipeEnabled() {
+		return bookmarkOutputAsRecipe().get();
+	}
+
+	default boolean isLookupFluidContentsEnabled() {
+		return lookupFluidContentsEnabled().get();
+	}
+
+	default boolean isLookupBlockTagsEnabled() {
+		return lookupBlockTagsEnabled().get();
+	}
+
+	default GiveMode getGiveMode() {
+		return giveMode().get();
+	}
+
+	default boolean getShowHiddenIngredients() {
+		return showHiddenIngredients().get();
+	}
+
+	default List<BookmarkTooltipFeature> getBookmarkTooltipFeatures() {
+		List<BookmarkTooltipFeature> features = new ArrayList<>();
+		if (bookmarkTooltipPreviewEnabled().get()) {
+			features.add(BookmarkTooltipFeature.PREVIEW);
+		}
+		if (bookmarkTooltipIngredientsEnabled().get()) {
+			features.add(BookmarkTooltipFeature.INGREDIENTS);
+		}
+		return List.copyOf(features);
+	}
+
+	default boolean isHoldShiftToShowBookmarkTooltipFeaturesEnabled() {
+		return holdShiftToShowBookmarkTooltipFeaturesEnabled().get();
+	}
+
+	default boolean isDragToRearrangeBookmarksEnabled() {
+		return dragToRearrangeBookmarksEnabled().get();
+	}
+
+	default boolean isLookupHistoryEnabled() {
+		return lookupHistoryEnabled().get();
+	}
+
+	default void setLookupHistoryEnabled(boolean enabled) {
+		lookupHistoryEnabled().set(enabled);
+	}
+
+	default void addLookupHistoryEnabledListener(Consumer<Boolean> listener) {
+		addListener(lookupHistoryEnabled(), listener);
+	}
+
+	default int getMaxLookupHistoryRows() {
+		return maxLookupHistoryRows().get();
+	}
+
+	default int getMaxLookupHistoryIngredients() {
+		return maxLookupHistoryIngredients().get();
+	}
+
+	default HistoryDisplaySide getLookupHistoryDisplaySide() {
+		return lookupHistoryDisplaySide().get();
+	}
+
+	default void addLookupHistoryDisplaySideListener(Consumer<HistoryDisplaySide> listener) {
+		addListener(lookupHistoryDisplaySide(), listener);
+	}
+
+	default void addMaxLookupHistoryRowsListener(Consumer<Integer> listener) {
+		addListener(maxLookupHistoryRows(), listener);
+	}
+
+	default void addMaxLookupHistoryIngredientsListener(Consumer<Integer> listener) {
+		addListener(maxLookupHistoryIngredients(), listener);
+	}
+
+	default boolean isIngredientsSummaryEnabled() {
+		return ingredientsSummaryEnabled().get();
+	}
+
+	default int getDragDelayMs() {
+		return dragDelayMs().get();
+	}
+
+	default int getSmoothScrollRate() {
+		return smoothScrollRate().get();
+	}
+
+	default int getMaxRecipeGuiHeight() {
+		return maxRecipeGuiHeight().get();
+	}
+
+	default List<IngredientSortStage> getIngredientSorterStages() {
+		return ingredientSorterStages().get();
+	}
+
+	default void addIngredientSorterStagesListener(Consumer<List<IngredientSortStage>> listener) {
+		addListener(ingredientSorterStages(), listener);
+	}
+
+	default Set<RecipeSorterStage> getRecipeSorterStages() {
+		return RecipeSorterStage.getEnabled(this);
+	}
+
+	default void enableRecipeSorterStage(RecipeSorterStage stage) {
+		stage.setEnabled(this, true);
+	}
+
+	default void disableRecipeSorterStage(RecipeSorterStage stage) {
+		stage.setEnabled(this, false);
+	}
+
+	default boolean isTagContentTooltipEnabled() {
+		return tagContentTooltipEnabled().get();
+	}
+
+	default boolean getHideSingleTagContentTooltipEnabled() {
+		return hideSingleTagContentTooltipEnabled().get();
+	}
+
+	default boolean isShowTagRecipesEnabled() {
+		return showTagRecipesEnabled().get();
+	}
+
+	default boolean isShowCreativeTabNamesEnabled() {
+		return showCreativeTabNamesEnabled().get();
+	}
+
+	default boolean isToastReflowEnabled() {
+		return toastReflowEnabled().get();
+	}
+
+	private static <T> void addListener(IConfigValue<T> value, Consumer<T> listener) {
+		Internal.registerRuntimeListenerRemoval(
+			value.addListener(change -> listener.accept(change.newValue()))
+		);
+	}
 }

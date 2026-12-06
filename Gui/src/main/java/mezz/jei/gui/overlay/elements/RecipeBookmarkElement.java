@@ -1,8 +1,9 @@
 package mezz.jei.gui.overlay.elements;
 
+import mezz.jei.common.gui.elements.DrawableNineSliceTexture;
+import mezz.jei.api.ingredients.rendering.IIngredientRenderContext;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import mezz.jei.api.gui.drawable.IDrawable;
-import mezz.jei.api.gui.drawable.IScalableDrawable;
 import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.helpers.IJeiHelpers;
 import mezz.jei.api.helpers.IModIdHelper;
@@ -26,14 +27,15 @@ import mezz.jei.common.config.IClientConfig;
 import mezz.jei.common.gui.IngredientsTooltipComponent;
 import mezz.jei.common.gui.JeiTooltip;
 import mezz.jei.common.input.IInternalKeyMappings;
+import mezz.jei.common.input.UserInput;
+import mezz.jei.common.input.interaction.InputAction;
 import mezz.jei.common.input.keys.IJeiKeyMappingInternal;
 import mezz.jei.common.transfer.RecipeTransferService;
 import mezz.jei.common.util.SafeIngredientUtil;
 import mezz.jei.gui.bookmarks.IBookmark;
 import mezz.jei.gui.bookmarks.RecipeBookmark;
-import mezz.jei.gui.input.UserInput;
-import mezz.jei.gui.overlay.ingredients.IngredientGridTooltipHelper;
 import mezz.jei.gui.overlay.bookmarks.PreviewTooltipComponent;
+import mezz.jei.gui.overlay.ingredients.IngredientGridTooltipHelper;
 import mezz.jei.gui.recipes.RecipeCategoryIconUtil;
 import mezz.jei.gui.util.FocusUtil;
 import net.minecraft.ChatFormatting;
@@ -92,7 +94,7 @@ public class RecipeBookmarkElement<R, I> implements IElement<I> {
 	}
 
 	@Override
-	public boolean handleClick(UserInput input, IInternalKeyMappings keyBindings) {
+	public Optional<InputAction> prepareAction(UserInput input, IInternalKeyMappings keyBindings) {
 		boolean transferOnce = input.is(keyBindings.getTransferRecipeBookmark());
 		boolean transferMax = input.is(keyBindings.getMaxTransferRecipeBookmark());
 		if (transferOnce || transferMax) {
@@ -102,18 +104,16 @@ public class RecipeBookmarkElement<R, I> implements IElement<I> {
 			if (player != null && screen instanceof AbstractContainerScreen<?> containerScreen) {
 				IRecipeLayoutDrawable<R> recipeLayout = getRecipeLayoutDrawable().orElse(null);
 				if (recipeLayout == null) {
-					return false;
+					return Optional.empty();
 				}
 
-				if (input.isSimulate()) {
-					IRecipeTransferError recipeTransferError = recipeTransferService.get().getTransferRecipeError(containerScreen, recipeLayout, player).orElse(null);
-					return recipeTransferError == null || recipeTransferError.getType().allowsTransfer;
-				} else {
-					return recipeTransferService.get().transferRecipe(containerScreen, recipeLayout, player, transferMax);
+				IRecipeTransferError error = recipeTransferService.get().getTransferRecipeError(containerScreen, recipeLayout, player).orElse(null);
+				if (error == null || error.getType().allowsTransfer) {
+					return Optional.of(InputAction.run(() -> recipeTransferService.get().transferRecipe(containerScreen, recipeLayout, player, transferMax)));
 				}
 			}
 		}
-		return false;
+		return Optional.empty();
 	}
 
 	@Override
@@ -124,7 +124,11 @@ public class RecipeBookmarkElement<R, I> implements IElement<I> {
 		R recipe = recipeBookmark.getRecipe();
 		ITypedIngredient<?> ingredient = getTypedIngredient();
 		List<IFocus<?>> focuses = focusUtil.createFocuses(ingredient, List.of(RecipeIngredientRole.OUTPUT));
-		recipesGui.showRecipes(recipeCategory, List.of(recipe), focuses);
+		if (recipesGui instanceof mezz.jei.gui.recipes.RecipesGui gui) {
+			gui.showBookmarkedRecipe(recipeBookmark, focuses);
+		} else {
+			recipesGui.showRecipes(recipeCategory, List.of(recipe), focuses);
+		}
 	}
 
 	@Override
@@ -135,8 +139,8 @@ public class RecipeBookmarkElement<R, I> implements IElement<I> {
 	public void getPinnedTooltip(JeiTooltip tooltip) {
 		IJeiRuntime jeiRuntime = Internal.getJeiRuntime();
 		IIngredientManager ingredientManager = jeiRuntime.getIngredientManager();
-		ITypedIngredient<I> recipeOutput = recipeBookmark.getRecipeOutput();
-		IIngredientType<I> ingredientType = recipeOutput.getType();
+		ITypedIngredient<I> displayIngredient = recipeBookmark.getRecipeOutput();
+		IIngredientType<I> ingredientType = displayIngredient.getType();
 		IIngredientRenderer<I> ingredientRenderer = ingredientManager.getIngredientRenderer(ingredientType);
 		IIngredientHelper<I> ingredientHelper = ingredientManager.getIngredientHelper(ingredientType);
 		getTooltip(tooltip, ingredientRenderer, ingredientHelper, true);
@@ -161,7 +165,7 @@ public class RecipeBookmarkElement<R, I> implements IElement<I> {
 	}
 
 	private void getTooltip(JeiTooltip tooltip, IIngredientRenderer<I> ingredientRenderer, IIngredientHelper<I> ingredientHelper, boolean pinned) {
-		ITypedIngredient<I> recipeOutput = recipeBookmark.getRecipeOutput();
+		ITypedIngredient<I> displayIngredient = recipeBookmark.getRecipeOutput();
 		R recipe = recipeBookmark.getRecipe();
 
 		IRecipeCategory<R> recipeCategory = recipeBookmark.getRecipeCategory();
@@ -177,7 +181,7 @@ public class RecipeBookmarkElement<R, I> implements IElement<I> {
 			ResourceLocation recipeName = recipeCategory.getRegistryName(recipe);
 			if (recipeName != null) {
 				String recipeModId = recipeName.getNamespace();
-				ResourceLocation ingredientName = ingredientHelper.getResourceLocation(recipeOutput.getIngredient());
+				ResourceLocation ingredientName = ingredientHelper.getResourceLocation(displayIngredient.getIngredient());
 				String ingredientModId = ingredientName.getNamespace();
 				if (!recipeModId.equals(ingredientModId)) {
 					Component modName = modIdHelper.getFormattedModNameComponentForModId(recipeModId);
@@ -191,7 +195,7 @@ public class RecipeBookmarkElement<R, I> implements IElement<I> {
 				tooltip.add(Component.empty());
 			}
 
-			SafeIngredientUtil.getRichTooltip(tooltip, ingredientManager, ingredientRenderer, recipeOutput);
+			SafeIngredientUtil.getRichTooltip(tooltip, ingredientManager, ingredientRenderer, displayIngredient);
 		}
 
 		if (previewAdded && !pinned) {
@@ -306,7 +310,7 @@ public class RecipeBookmarkElement<R, I> implements IElement<I> {
 
 	private IClientConfig getClientConfig() {
 		if (clientConfig == null) {
-			clientConfig = Internal.getJeiClientConfigs().getClientConfig();
+			clientConfig = Internal.getClientConfigs().getClientConfig();
 		}
 		return clientConfig;
 	}
@@ -350,7 +354,7 @@ public class RecipeBookmarkElement<R, I> implements IElement<I> {
 			IJeiRuntime jeiRuntime = Internal.getJeiRuntime();
 			IRecipeManager recipeManager = jeiRuntime.getRecipeManager();
 			IFocusFactory focusFactory = jeiRuntime.getJeiHelpers().getFocusFactory();
-			IScalableDrawable recipePreviewBackground = Internal.getTextures().getRecipePreviewBackground();
+			DrawableNineSliceTexture recipePreviewBackground = Internal.getTextures().getRecipePreviewBackground();
 
 			cachedLayoutDrawable = recipeManager.createRecipeLayoutDrawable(
 				recipeBookmark.getRecipeCategory(),
@@ -410,7 +414,7 @@ public class RecipeBookmarkElement<R, I> implements IElement<I> {
 				Offset offset = getTopRightOffset(getWidth(), SCALE);
 				poseStack.translate(offset.x() + xOffset, offset.y() + yOffset, 200);
 				poseStack.scale(SCALE, SCALE, SCALE);
-				icon.draw(guiGraphics);
+				icon.draw(guiGraphics, 0, 0, IIngredientRenderContext.ICON);
 			}
 			poseStack.popPose();
 		}

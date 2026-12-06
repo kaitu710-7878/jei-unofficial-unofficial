@@ -22,6 +22,8 @@ import mezz.jei.gui.bookmarks.BookmarkItemMetadata;
 import mezz.jei.gui.bookmarks.BookmarkItemMetadataFactory;
 import mezz.jei.gui.bookmarks.BookmarkList;
 import mezz.jei.gui.bookmarks.IBookmark;
+import mezz.jei.gui.bookmarks.RecipeLayoutProjection;
+import mezz.jei.gui.bookmarks.BookmarkItemType;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.renderer.Rect2i;
@@ -397,6 +399,63 @@ public class BookmarkListVirtualCircuitTest {
 	}
 
 	@Test
+	public void chapterSwitchAndReloadPreserveMovedRecipeAndPage() {
+		BookmarkList bookmarks = new BookmarkList(null, null, INGREDIENT_MANAGER, null, null, null, null);
+		var layout = layout(new Object(), List.of(List.of(item(Items.STICK))), List.of(List.of(item(Items.IRON_INGOT))));
+		Assertions.assertTrue(bookmarks.addRecipeBookmarks(layout, true));
+		int targetGroup = bookmarks.createGroupForBookmarks("Input and output", bookmarks.getBookmarks());
+		bookmarks.rememberChapterPage(3);
+		int chapter = bookmarks.createChapter();
+		bookmarks.renameChapter(chapter, "Metals");
+		int movedGroup = bookmarks.moveGroupToChapter(targetGroup, chapter);
+		bookmarks.rememberChapterPage(2);
+
+		BookmarkList loaded = new BookmarkList(null, null, INGREDIENT_MANAGER, null, null, null, null);
+		loaded.loadChapters(bookmarks.createChapterEntries());
+		Assertions.assertEquals(chapter, loaded.getActiveChapterId());
+		Assertions.assertEquals(2, loaded.getChapterPage());
+		Assertions.assertEquals("Metals", loaded.getActiveChapter().title());
+		Assertions.assertEquals(2, loaded.getBookmarks().size());
+		Assertions.assertTrue(loaded.getBookmarks().stream().allMatch(bookmark -> loaded.getBookmarkGroupId(bookmark) == movedGroup));
+		loaded.selectChapter(1);
+		Assertions.assertEquals(3, loaded.getChapterPage());
+		Assertions.assertTrue(loaded.getBookmarks().isEmpty());
+	}
+
+	@Test
+	public void selectedNamedOutputKeepsItsNbtAndStaysBeforeInputs() {
+		BookmarkList bookmarks = new BookmarkList(null, null, INGREDIENT_MANAGER, null, null, null, null);
+		var plain = item(Items.IRON_INGOT);
+		ItemStack namedStack = new ItemStack(Items.IRON_INGOT);
+		namedStack.setHoverName(Component.literal("Named output"));
+		var named = typed(namedStack);
+		var layout = layout(new Object(), List.of(List.of(item(Items.STICK))), List.of(List.of(plain, named)));
+		for (var output : List.of(plain, named)) {
+			var key = BookmarkItemMetadataFactory.createPermutationKey(output, INGREDIENT_MANAGER);
+			Assertions.assertTrue(bookmarks.addProjectedRecipeBookmarks(new RecipeLayoutProjection(layout, Optional.of(key), Map.of()), false));
+		}
+		var entries = bookmarks.getBookmarks();
+		Assertions.assertEquals(List.of(BookmarkItemType.RESULT, BookmarkItemType.RESULT, BookmarkItemType.INGREDIENT),
+			entries.stream().map(bookmarks::getBookmarkMetadata).map(BookmarkItemMetadata::type).toList());
+		Assertions.assertTrue(ItemStack.isSameItemSameTags(namedStack,
+			entries.get(1).getElement().getTypedIngredient().getItemStack().orElseThrow()));
+	}
+
+	@Test
+	public void movingDuplicateRecipeIntoGroupPreservesExistingEntry() {
+		BookmarkList bookmarks = new BookmarkList(null, null, INGREDIENT_MANAGER, null, null, null, null);
+		var layout = layout(new Object(), List.of(List.of(item(Items.STICK))), List.of(List.of(item(Items.IRON_INGOT))));
+		Assertions.assertTrue(bookmarks.addRecipeBookmarks(layout, false));
+		int targetGroup = bookmarks.createGroupForBookmarks("Target", bookmarks.getBookmarks());
+		Assertions.assertTrue(bookmarks.addRecipeBookmarks(layout, true));
+		var moving = bookmarks.getBookmarks().stream().filter(bookmark -> bookmarks.getBookmarkGroupId(bookmark) == 0).toList();
+		Assertions.assertEquals(2, moving.size());
+		Assertions.assertTrue(bookmarks.moveBookmarksToGroup(moving, targetGroup));
+		Assertions.assertEquals(2, bookmarks.getBookmarks().size());
+		Assertions.assertTrue(bookmarks.getBookmarks().stream().allMatch(bookmark -> bookmarks.getBookmarkGroupId(bookmark) == targetGroup && bookmarks.getBookmarkMetadata(bookmark).multiplier() == 0));
+	}
+
+	@Test
 	public void projectionLocksSelectedInputPermutation() {
 		BookmarkList bookmarks = new BookmarkList(null, null, INGREDIENT_MANAGER, null, null, null, null);
 		TestRecipeLayout layout = layout(
@@ -447,6 +506,63 @@ public class BookmarkListVirtualCircuitTest {
 			),
 			metadata.permutations()
 		);
+	}
+
+	@Test
+	public void protectsBuiltInChaptersBeforeLoadingBookmarks() {
+		var book = new BookmarkList(null, null, INGREDIENT_MANAGER, null, null, null, null);
+		book.removeFavorite(createKey(item(Items.COAL)));
+		int favorites = book.getChapters().get(0).id();
+		int normal = book.getActiveChapterId();
+		Assertions.assertFalse(book.deleteChapter(favorites));
+		Assertions.assertFalse(book.canDeleteChapter(normal));
+		int extra = book.createChapter();
+		Assertions.assertTrue(book.canDeleteChapter(extra));
+		Assertions.assertTrue(book.deleteChapter(extra));
+		Assertions.assertFalse(book.deleteChapter(normal));
+	}
+
+	@Test
+	public void editsIndependentOutputPreferencesAcrossChapters() {
+		var book = new BookmarkList(null, null, INGREDIENT_MANAGER, null, null, null, null);
+		var normal = book.createChapter();
+		book.selectChapter(normal);
+		book.rememberChapterPage(3);
+		var layout = layout(new Object(), List.of(List.of(item(Items.GLASS), item(Items.SAND))),
+			List.of(List.of(item(Items.IRON_INGOT)), List.of(item(Items.GOLD_INGOT))));
+		var iron = createKey(item(Items.IRON_INGOT));
+		var gold = createKey(item(Items.GOLD_INGOT));
+		var glass = createKey(item(Items.GLASS));
+		var sand = createKey(item(Items.SAND));
+		var slot = new mezz.jei.gui.favorites.FavoriteRecipeStore.FavoriteSlotInput(glass, List.of(glass, sand));
+		Assertions.assertTrue(book.upsertFavorite(layout, iron, Map.of(0, slot)));
+		Assertions.assertTrue(book.upsertFavorite(layout, gold, Map.of(0, slot)));
+		Assertions.assertEquals(normal, book.getActiveChapterId());
+		Assertions.assertEquals(3, book.getChapterPage());
+		Assertions.assertTrue(book.getBookmarks().isEmpty());
+		int favorites = book.getChapters().get(0).id();
+		book.selectChapter(favorites);
+		book.renameChapter(favorites, "Preferred");
+		Assertions.assertFalse(book.deleteChapter(favorites));
+		var input = book.getBookmarks().stream().filter(row -> book.getBookmarkMetadata(row).type() == BookmarkItemType.INGREDIENT)
+			.filter(row -> book.getFavoriteBinding(row).orElseThrow().target().equals(iron)).findFirst().orElseThrow();
+		Assertions.assertTrue(book.selectBookmarkPermutation(input, sand, false).isPresent());
+		Assertions.assertEquals(sand, book.getFavoriteRecipes().getManualEntry(iron).orElseThrow().inputs().get(0).selected());
+		Assertions.assertEquals(glass, book.getFavoriteRecipes().getManualEntry(gold).orElseThrow().inputs().get(0).selected());
+		var restored = new BookmarkList(null, null, INGREDIENT_MANAGER, null, null, null, null);
+		restored.loadChapters(book.createChapterEntries());
+		Assertions.assertTrue(restored.isFavoritesChapter());
+		Assertions.assertEquals(book.getFavoriteRecipes().entries(), restored.getFavoriteRecipes().entries());
+		book.removeFavorite(iron);
+		Assertions.assertTrue(book.getFavoriteRecipes().containsManual(gold));
+		Assertions.assertFalse(book.getFavoriteRecipes().containsManual(iron));
+		Assertions.assertTrue(book.addRecipeLayoutProjectionBookmarkGroup(List.of(new RecipeLayoutProjection(layout)), false).isPresent());
+		Assertions.assertEquals(normal, book.getActiveChapterId());
+		Assertions.assertEquals(1, book.getFavoriteRecipes().entries().size());
+	}
+
+	private static BookmarkIngredientKey createKey(ITypedIngredient<?> ingredient) {
+		return BookmarkItemMetadataFactory.createPermutationKey(ingredient, INGREDIENT_MANAGER);
 	}
 
 	private static TestRecipeLayout layout(
@@ -635,6 +751,11 @@ public class BookmarkListVirtualCircuitTest {
 		List<List<@Nullable ITypedIngredient<?>>> inputs,
 		List<List<@Nullable ITypedIngredient<?>>> outputs
 	) implements IRecipeLayoutDrawable<Object> {
+		@Override
+		public java.util.List<net.minecraft.resources.ResourceLocation> getSourceRecipeIds() {
+			return java.util.List.of();
+		}
+
 		@Override
 		public void setPosition(int posX, int posY) {
 		}

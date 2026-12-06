@@ -2,6 +2,7 @@ package mezz.jei.library.gui.ingredients;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import mezz.jei.api.gui.builder.IIngredientConsumer;
+import mezz.jei.api.ingredients.rendering.IIngredientRenderContext;
 import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
@@ -40,9 +41,11 @@ import org.jetbrains.annotations.Unmodifiable;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.ToIntFunction;
+import mezz.jei.common.gui.IRecipeSlotBackgroundInternal;
 import java.util.stream.Stream;
 
-public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipeSlotCandidateView {
+public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipeSlotCandidateView, IRecipeSlotBackgroundInternal {
 	private static final int SLOT_FOREGROUND_Z = 200;
 
 	private final RecipeIngredientRole role;
@@ -50,16 +53,22 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 	private final ICycler cycler;
 	private final List<IRecipeSlotRichTooltipCallback> tooltipCallbacks;
 	private final @Nullable RendererOverrides rendererOverrides;
+	private @Nullable ToIntFunction<ITypedIngredient<?>> ingredientBackgroundColor;
 	private final @Nullable OffsetDrawable background;
 	private final @Nullable IDrawable overlay;
 	private final @Nullable String slotName;
 	private final LazySupplier<Optional<TagKey<?>>> tagKey;
+	// Snapshot visibility when the tooltip is first prepared.
+	private @Nullable List<ITypedIngredient<?>> visibleCandidates;
+	private @Nullable TooltipData tooltipData;
 	private Runnable displayOverridesChangedListener = () -> {};
 	private ImmutableRect2i rect;
+	private ImmutableRect2i hoverBounds;
 
 	public RecipeSlot(
 		RecipeIngredientRole role,
 		ImmutableRect2i rect,
+		ImmutableRect2i hoverBounds,
 		ICycler cycler,
 		List<IRecipeSlotRichTooltipCallback> tooltipCallbacks,
 		List<@Nullable ITypedIngredient<?>> allIngredients,
@@ -80,6 +89,7 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 		this.rendererOverrides = rendererOverrides;
 		this.role = role;
 		this.rect = rect;
+		this.hoverBounds = hoverBounds;
 		this.cycler = cycler;
 		this.tooltipCallbacks = tooltipCallbacks;
 		this.tagKey = new LazySupplier<>(this::calculateTagKey);
@@ -103,8 +113,8 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 
 	@Override
 	public Optional<ITypedIngredient<?>> getDisplayedIngredient() {
-		IClientConfig clientConfig = Internal.getJeiClientConfigs().getClientConfig();
-		if (!clientConfig.recipeSlotCyclingEnabled().getValue()) {
+		IClientConfig clientConfig = Internal.getClientConfigs().getClientConfig();
+		if (!clientConfig.recipeSlotCyclingEnabled().get()) {
 			return ingredients.getFirstDisplayedIngredient();
 		}
 		return ingredients.getDisplayedIngredient(cycler);
@@ -112,6 +122,9 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 
 	@Override
 	public Stream<ITypedIngredient<?>> getDisplayedIngredients() {
+		if (visibleCandidates != null) {
+			return visibleCandidates.stream();
+		}
 		return ingredients.getDisplayedIngredients();
 	}
 
@@ -148,12 +161,12 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 		IIngredientManager ingredientManager = Internal.getJeiRuntime().getIngredientManager();
 		IIngredientType<T> ingredientType = typedIngredient.getType();
 		IIngredientRenderer<T> ingredientRenderer = getIngredientRenderer(ingredientType);
-		List<ITypedIngredient<?>> visibleCandidates = getVisibleCandidates();
+		TooltipData tooltipData = getTooltipData(ingredientManager);
 
 		SafeIngredientUtil.getRichTooltip(tooltip, ingredientManager, ingredientRenderer, typedIngredient);
-		addTagNameTooltip(tooltip, ingredientManager, typedIngredient, visibleCandidates);
-		addIngredientGridToTooltip(tooltip, ingredientManager, visibleCandidates);
-		if (visibleCandidates.size() > 1) {
+		addTagNameTooltip(tooltip, tooltipData);
+		addIngredientGridToTooltip(tooltip, tooltipData);
+		if (tooltipData.candidates().size() > 1) {
 			var pauseRecipeCycling = Internal.getKeyMappings().getPauseRecipeCycling();
 			if (!pauseRecipeCycling.isUnbound() && !pauseRecipeCycling.isDown()) {
 				tooltip.add(new RecipeSlotOptionsTooltipComponent(pauseRecipeCycling));
@@ -162,11 +175,16 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 	}
 
 	private void addTooltip(ITooltipBuilder tooltip) {
-		getDisplayedIngredient()
-			.ifPresent(ingredient -> addIngredientTooltip(tooltip, ingredient));
+		var selected = getDisplayedIngredient();
+		if (tooltip instanceof JeiTooltip jeiTooltip) {
+			jeiTooltip.setInteractionSource(() -> getDisplayedIngredient().equals(selected));
+		}
+		selected.ifPresent(ingredient -> addIngredientTooltip(tooltip, ingredient));
 		for (IRecipeSlotRichTooltipCallback tooltipCallback : tooltipCallbacks) {
 			tooltipCallback.onRichTooltip(this, tooltip);
 		}
+		if (net.minecraft.client.Minecraft.getInstance().screen instanceof mezz.jei.common.gui.IRecipeSlotHotkeyScreenInternal screen)
+			selected.ifPresent(ingredient -> screen.addSlotHotkeys(tooltip, this, ingredient));
 	}
 
 	@Deprecated
@@ -174,31 +192,26 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 		IIngredientManager ingredientManager = Internal.getJeiRuntime().getIngredientManager();
 		IIngredientType<T> ingredientType = typedIngredient.getType();
 		IIngredientRenderer<T> ingredientRenderer = getIngredientRenderer(ingredientType);
-		List<ITypedIngredient<?>> visibleCandidates = getVisibleCandidates();
+		TooltipData tooltipData = getTooltipData(ingredientManager);
 
 		JeiTooltip tooltip = new JeiTooltip();
 		SafeIngredientUtil.getRichTooltip(tooltip, ingredientManager, ingredientRenderer, typedIngredient);
-		addTagNameTooltip(tooltip, ingredientManager, typedIngredient, visibleCandidates);
+		addTagNameTooltip(tooltip, tooltipData);
 
 		return tooltip.getLegacyComponents();
 	}
 
-	private static <T> void addTagNameTooltip(
-		ITooltipBuilder tooltip,
-		IIngredientManager ingredientManager,
-		ITypedIngredient<T> displayedIngredient,
-		List<ITypedIngredient<?>> visibleCandidates
-	) {
-		if (visibleCandidates.isEmpty()) {
+	private static void addTagNameTooltip(ITooltipBuilder tooltip, TooltipData tooltipData) {
+		if (tooltipData.candidates().isEmpty()) {
 			return;
 		}
 
-		IClientConfig clientConfig = Internal.getJeiClientConfigs().getClientConfig();
-		if (clientConfig.getHideSingleTagContentTooltipEnabled() && visibleCandidates.size() == 1) {
+		IClientConfig clientConfig = Internal.getClientConfigs().getClientConfig();
+		if (clientConfig.hideSingleTagContentTooltipEnabled().get() && tooltipData.candidates().size() == 1) {
 			return;
 		}
 
-		getTagKeyEquivalent(ingredientManager, visibleCandidates, displayedIngredient)
+		tooltipData.tagKey().get()
 			.ifPresent(tagKeyEquivalent -> {
 				String registryName = tagKeyEquivalent.registry().location().getPath()
 					.replace('_', ' ');
@@ -251,34 +264,44 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 		IIngredientHelper<T> ingredientHelper = ingredientManager.getIngredientHelper(ingredientType);
 		return ingredientHelper.getTagKeyEquivalent(values);
 	}
-	private static void addIngredientGridToTooltip(
-		ITooltipBuilder tooltip,
-		IIngredientManager ingredientManager,
-		List<ITypedIngredient<?>> visibleCandidates
-	) {
-		IClientConfig clientConfig = Internal.getJeiClientConfigs().getClientConfig();
-		if (clientConfig.isTagContentTooltipEnabled() && visibleCandidates.size() > 1) {
-			List<ITypedIngredient<?>> normalizedCandidates = visibleCandidates.stream()
-				.<ITypedIngredient<?>>map(ingredient -> normalizeTypedIngredient(ingredientManager, ingredient))
-				.toList();
-			tooltip.add(new TagContentTooltipComponent(ingredientManager, normalizedCandidates));
+
+	private static void addIngredientGridToTooltip(ITooltipBuilder tooltip, TooltipData tooltipData) {
+		IClientConfig clientConfig = Internal.getClientConfigs().getClientConfig();
+		if (clientConfig.tagContentTooltipEnabled().get() && tooltipData.candidates().size() > 1) {
+			tooltip.add(tooltipData.grid().get());
 		}
 	}
 
-	private static ITypedIngredient<?> normalizeTypedIngredient(
-		IIngredientManager ingredientManager,
-		ITypedIngredient<?> ingredient
-	) {
-		return ingredientManager.normalizeTypedIngredient(ingredient);
+	private TooltipData getTooltipData(IIngredientManager ingredientManager) {
+		if (tooltipData == null) {
+			List<ITypedIngredient<?>> candidates = getVisibleCandidates();
+			tooltipData = new TooltipData(
+				candidates,
+				new LazySupplier<>(() -> getTagKeyEquivalent(ingredientManager, candidates)),
+				new LazySupplier<>(() -> new TagContentTooltipComponent(ingredientManager, candidates.stream()
+					.<ITypedIngredient<?>>map(ingredientManager::normalizeTypedIngredient)
+					.toList()))
+			);
+		}
+		return tooltipData;
 	}
 
 	private List<ITypedIngredient<?>> getVisibleCandidates() {
-		return ingredients.getCandidateIngredients()
-			.toList();
+		if (visibleCandidates == null) {
+			visibleCandidates = ingredients.getTooltipCandidates().toList();
+		}
+		return visibleCandidates;
+	}
+
+	private record TooltipData(
+		List<ITypedIngredient<?>> candidates,
+		LazySupplier<Optional<TagKey<?>>> tagKey,
+		LazySupplier<TagContentTooltipComponent> grid
+	) {
 	}
 
 	private boolean hasCandidates() {
-		return ingredients.getCandidateIngredients()
+		return getVisibleCandidates().stream()
 			.limit(2)
 			.count() > 1;
 	}
@@ -306,17 +329,30 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 	}
 
 	@Override
+	public void setIngredientBackgroundColor(ToIntFunction<ITypedIngredient<?>> color) {
+		this.ingredientBackgroundColor = color;
+	}
+
+	@Override
 	public void draw(GuiGraphics guiGraphics, boolean hovered) {
 		final int x = this.rect.getX();
 		final int y = this.rect.getY();
 
 		if (background != null) {
-			background.draw(guiGraphics, x, y);
+			background.draw(guiGraphics, x, y, IIngredientRenderContext.ICON);
 		}
 
 		RenderSystem.enableBlend();
 
 		Optional<ITypedIngredient<?>> displayedIngredient = getDisplayedIngredient();
+		if (ingredientBackgroundColor != null) {
+			displayedIngredient.ifPresent(ingredient -> {
+				int color = ingredientBackgroundColor.applyAsInt(ingredient);
+				if (color != 0) {
+					guiGraphics.fill(x, y, x + rect.getWidth(), y + rect.getHeight(), color);
+				}
+			});
+		}
 		displayedIngredient.ifPresent(ingredient -> drawIngredient(guiGraphics, ingredient, x, y));
 
 		if (overlay != null) {
@@ -326,7 +362,7 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 			poseStack.pushPose();
 			{
 				poseStack.translate(0, 0, SLOT_FOREGROUND_Z);
-				overlay.draw(guiGraphics, x, y);
+				overlay.draw(guiGraphics, x, y, IIngredientRenderContext.ICON);
 			}
 			poseStack.popPose();
 		}
@@ -364,7 +400,7 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 		IIngredientType<T> ingredientType = typedIngredient.getType();
 		IIngredientRenderer<T> ingredientRenderer = getIngredientRenderer(ingredientType);
 
-		SafeIngredientUtil.render(guiGraphics, ingredientRenderer, typedIngredient, xPos, yPos);
+		SafeIngredientUtil.render(guiGraphics, ingredientRenderer, typedIngredient, xPos, yPos, IIngredientRenderContext.INGREDIENT);
 	}
 
 	@Override
@@ -384,6 +420,7 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 		for (IRecipeSlotRichTooltipCallback tooltipCallback : tooltipCallbacks) {
 			tooltipCallback.onRichTooltip(this, tooltip);
 		}
+
 		return tooltip.getLegacyComponents();
 	}
 
@@ -403,12 +440,18 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 
 	@Override
 	public boolean isMouseOver(double mouseX, double mouseY) {
-		return this.rect.contains(mouseX, mouseY);
+		return this.hoverBounds.contains(mouseX, mouseY);
 	}
 
 	@Override
 	public void setPosition(int x, int y) {
+		if (this.rect.x() == x && this.rect.y() == y) {
+			return;
+		}
+		int xOffset = x - this.rect.x();
+		int yOffset = y - this.rect.y();
 		this.rect = this.rect.setPosition(x, y);
+		this.hoverBounds = this.hoverBounds.addOffset(xOffset, yOffset);
 	}
 
 	@Override
@@ -441,6 +484,8 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 	}
 
 	private void onDisplayOverridesChanged() {
+		visibleCandidates = null;
+		tooltipData = null;
 		invalidateTagKey();
 		displayOverridesChangedListener.run();
 	}
@@ -466,6 +511,7 @@ public class RecipeSlot implements IRecipeSlotView, IRecipeSlotDrawable, IRecipe
 	public String toString() {
 		return "RecipeSlot{" +
 			"rect=" + rect +
+			", hoverBounds=" + hoverBounds +
 			'}';
 	}
 }

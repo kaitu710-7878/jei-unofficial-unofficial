@@ -15,6 +15,14 @@
 
 ---
 
+### [15.75.0.212-jeiuu.1-beta1] - 2026-12-06 (Beta)
+#### ベース更新・機能統合 (Base Update & Porting)
+- **上流 JEIU ベースの更新 (`15.59.0.212` → `15.75.0.212`)**:
+  - 上流の最新機能（ブックマークチャプター、処理ステーション対応、厳密レシピリンク、検索・設定改善、MezzConfig 連携等）を取り込んだ上で、これまでの JEIUU 独自改良・修正をすべて再統合しました。
+  - 新しい入力システム (`IInputTarget` / `InputPhase`)、`TypedIngredientSerializer` のパッケージ移動、`bookmarkAmountFontScale` 設定等の上流変更に合わせて各ハンドラ・UI・テストを追従させました。
+
+---
+
 ### [15.59.0.212-jeiuu.6] - 2026-12-06 (Release)
 #### 正式リリース (Release)
 - `6-beta1` の Extended Crafting コンプレッサー（シンギュラリティ）レシピ対応を統合した正式リリースです。
@@ -448,6 +456,14 @@ To clearly trace the upstream JEI / JEIU base version, this mod adopts the follo
 `[Upstream JEI Version]-jeiuu.[JEIUU Revision]` (e.g. `15.59.0.212-jeiuu.2`, `15.59.0.212-jeiuu.4-beta9`)
 - **Upstream JEI Version** (`15.59.0.212`): Preserves the exact upstream JEI / JEIU release version as a baseline mark.
 - **JEIUU Revision** (`jeiuu.4-beta9`): Distinguishes and tracks fixes, optimizations, and release types (Alpha/Beta/Release) specific to this fork.
+
+---
+
+### [15.75.0.212-jeiuu.1-beta1] - 2026-12-06 (Beta)
+#### Base Update & Porting
+- **Updated Upstream JEIU Base (`15.59.0.212` → `15.75.0.212`)**:
+  - Re-based onto upstream JEIU `15.75.0.212` (including bookmark chapters, processing station crafting, exact recipe links, search/config improvements, and MezzConfig integration) and re-integrated all JEIUU enhancements and fixes.
+  - Adapted JEIUU input handlers, UI rendering, and unit tests to upstream API changes (`IInputTarget` / `InputPhase`, `TypedIngredientSerializer` package move, and `bookmarkAmountFontScale` integration).
 
 ---
 

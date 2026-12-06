@@ -39,21 +39,22 @@ public class BookmarkAmountFormatterTest {
 
 	@Test
 	public void formatItemAmountBillions() {
-		assertEquals("1G", BookmarkAmountFormatter.formatItemAmount(1_000_000_000L));
-		assertEquals("3.3G", BookmarkAmountFormatter.formatItemAmount(3_300_000_000L));
+		assertEquals("1B", BookmarkAmountFormatter.formatItemAmount(1_000_000_000L));
+		assertEquals("3.3B", BookmarkAmountFormatter.formatItemAmount(3_300_000_000L));
 	}
 
 	@Test
 	public void formatFluidAmount() {
 		assertEquals("0", BookmarkAmountFormatter.formatFluidAmount(0));
-		assertEquals("1mb", BookmarkAmountFormatter.formatFluidAmount(1));
-		assertEquals("125mb", BookmarkAmountFormatter.formatFluidAmount(125));
-		assertEquals("999mb", BookmarkAmountFormatter.formatFluidAmount(999));
+		assertEquals("1", BookmarkAmountFormatter.formatFluidAmount(1));
+		assertEquals("125", BookmarkAmountFormatter.formatFluidAmount(125));
+		assertEquals("999", BookmarkAmountFormatter.formatFluidAmount(999));
 		assertEquals("1B", BookmarkAmountFormatter.formatFluidAmount(1_000));
 		assertEquals("1.125B", BookmarkAmountFormatter.formatFluidAmount(1_125));
 		assertEquals("1.5B", BookmarkAmountFormatter.formatFluidAmount(1_500));
-		assertEquals("1bmb", BookmarkAmountFormatter.formatFluidAmount(1_000_000));
-		assertEquals("1.2bmb", BookmarkAmountFormatter.formatFluidAmount(1_200_000));
+		assertEquals("999B", BookmarkAmountFormatter.formatFluidAmount(999_000));
+		assertEquals("1kB", BookmarkAmountFormatter.formatFluidAmount(1_000_000));
+		assertEquals("1.2kB", BookmarkAmountFormatter.formatFluidAmount(1_200_000));
 		assertEquals("1MB", BookmarkAmountFormatter.formatFluidAmount(1_000_000_000L));
 		assertEquals("2.5MB", BookmarkAmountFormatter.formatFluidAmount(2_500_000_000L));
 		assertEquals(".125", FluidAmountFormatter.format(10_125, 81_000));
@@ -62,11 +63,11 @@ public class BookmarkAmountFormatterTest {
 
 	@Test
 	public void formatTypedAmountUsesFluidUnits() {
-		assertEquals("125mb", BookmarkAmountFormatter.formatTypedAmount(125, "fluid_stack"));
-		assertEquals("125mb", BookmarkAmountFormatter.formatTypedAmount(125, "mekanism.api.chemical.gas.GasStack"));
+		assertEquals("125", BookmarkAmountFormatter.formatTypedAmount(125, "fluid_stack"));
+		assertEquals("125", BookmarkAmountFormatter.formatTypedAmount(125, "mekanism.api.chemical.gas.GasStack"));
 		assertEquals("1B", BookmarkAmountFormatter.formatTypedAmount(1_000, "fluid_stack"));
 		assertEquals("1.5B", BookmarkAmountFormatter.formatTypedAmount(1_500, "mekanism.api.chemical.gas.GasStack"));
-		assertEquals("1bmb", BookmarkAmountFormatter.formatTypedAmount(1_000_000, "mekanism.api.chemical.infuse.InfusionStack"));
+		assertEquals("1kB", BookmarkAmountFormatter.formatTypedAmount(1_000_000, "mekanism.api.chemical.infuse.InfusionStack"));
 		assertEquals("1MB", BookmarkAmountFormatter.formatTypedAmount(1_000_000_000L, "mekanism.api.chemical.slurry.SlurryStack"));
 	}
 

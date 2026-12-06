@@ -1,5 +1,9 @@
 package mezz.jei.forge;
 
+import mezz.jei.common.bookmarks.ServerProcessingStationCraft;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.TickEvent;
 import mezz.jei.api.constants.ModIds;
 import mezz.jei.common.Constants;
 import mezz.jei.common.bookmarks.CraftingGridCraftExecutors;
@@ -22,7 +26,6 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
@@ -34,9 +37,18 @@ public class JustEnoughItems {
 		IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
 		PermanentEventSubscriptions subscriptions = new PermanentEventSubscriptions(eventBus, modEventBus);
 		ServerHelper.register(subscriptions);
+		subscriptions.register(TickEvent.PlayerTickEvent.class, event -> {
+			if (event.phase == TickEvent.Phase.END && event.player instanceof ServerPlayer player) {
+				ServerProcessingStationCraft.tick(player);
+			}
+		});
+		subscriptions.register(PlayerEvent.PlayerLoggedOutEvent.class, event -> {
+			if (event.getEntity() instanceof ServerPlayer player) {
+				ServerProcessingStationCraft.cancel(player);
+			}
+		});
 
-		ModLoadingContext modLoadingContext = ModLoadingContext.get();
-		IServerConfig serverConfig = ServerConfig.register(modLoadingContext);
+		IServerConfig serverConfig = ServerConfig.register(subscriptions);
 
 		NetworkHandler networkHandler = new NetworkHandler(Constants.NETWORK_CHANNEL_ID, "1.0.0");
 

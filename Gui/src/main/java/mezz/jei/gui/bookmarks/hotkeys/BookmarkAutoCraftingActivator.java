@@ -1,5 +1,7 @@
 package mezz.jei.gui.bookmarks.hotkeys;
 
+import mezz.jei.common.bookmarks.ProcessingStations;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
@@ -9,7 +11,7 @@ import mezz.jei.common.network.IConnectionToServer;
 import mezz.jei.common.network.packets.PacketCraftingGridCraft;
 import mezz.jei.common.network.packets.PacketJei;
 import mezz.jei.common.util.JeiClientSoundUtil;
-import mezz.jei.gui.input.UserInput;
+import mezz.jei.common.input.UserInput;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
@@ -57,6 +59,24 @@ public final class BookmarkAutoCraftingActivator {
 		CLAIMED_AUTO_CRAFTING_KEYS.clear();
 	}
 
+	public static boolean canCraftRecipe(IRecipeLayoutDrawable<?> layout, @Nullable AbstractContainerMenu menu) {
+		if (menu == null)
+			return false;
+		var type = layout.getRecipeCategory().getRecipeType();
+		var connection = Internal.getServerConnection();
+		if (RecipeTypes.CRAFTING.equals(type)) {
+			return connection.canCraftBookmarks() && BookmarkGhostOverlayTargetSlots.getSlotCount(menu) > 0;
+		}
+		return connection.canProcessBookmarks() &&
+			ProcessingStations.find(menu, type.getUid()).filter(station -> !station.getInputSlots(menu).isEmpty()).isPresent();
+	}
+
+	public static boolean canCraftGroup(AbstractContainerMenu menu) {
+		var connection = Internal.getServerConnection();
+		return (connection.canCraftBookmarks() && BookmarkGhostOverlayTargetSlots.getSlotCount(menu) > 0) ||
+			(connection.canProcessBookmarks() && ProcessingStations.getInputSlotCount(menu) > 0);
+	}
+
 	public static boolean activate(
 		UserInput input,
 		IRecipeLayoutDrawable<?> recipeLayout,
@@ -64,7 +84,8 @@ public final class BookmarkAutoCraftingActivator {
 		Runnable onActivated
 	) {
 		IConnectionToServer serverConnection = Internal.getServerConnection();
-		if (!serverConnection.canCraftBookmarks()) {
+		boolean processing = !RecipeTypes.CRAFTING.equals(recipeLayout.getRecipeCategory().getRecipeType());
+		if (processing ? !serverConnection.canProcessBookmarks() : !serverConnection.canCraftBookmarks()) {
 			LocalPlayer player = Minecraft.getInstance().player;
 			if (!input.isSimulate() && player != null) {
 				player.displayClientMessage(Component.translatable("jei.message.server.feature_unavailable"), false);
@@ -95,13 +116,23 @@ public final class BookmarkAutoCraftingActivator {
 		boolean hasServerSupport,
 		List<ItemStack> availableStacks
 	) {
-		if (!hasServerSupport || !hasShift || containerMenu == null ||
-			!RecipeTypes.CRAFTING.getUid().equals(recipeLayout.getRecipeCategory().getRecipeType().getUid())
-		) {
+		if (!hasServerSupport || !hasShift || containerMenu == null) {
 			return false;
 		}
+		if (!RecipeTypes.CRAFTING.equals(recipeLayout.getRecipeCategory().getRecipeType())) {
+			return BookmarkProcessingStations.createRequest(recipeLayout, containerMenu, 0, 0, 0, availableStacks).map(packet -> {
+					if (!input.isSimulate()) {
+						onActivated.run();
+						BookmarkProcessingStations.markDispatched(packet);
+						packetSender.accept(packet);
+						playClickSound.run();
+					}
+					return true;
+				})
+				.orElse(false);
+		}
 
-		int targetSlotCount = BookmarkGhostOverlayTargetSlots.fromMenu(containerMenu).size();
+		int targetSlotCount = BookmarkGhostOverlayTargetSlots.getSlotCount(containerMenu);
 		if (targetSlotCount <= 0) {
 			return false;
 		}

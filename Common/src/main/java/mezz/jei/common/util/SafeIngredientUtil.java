@@ -6,10 +6,10 @@ import mezz.jei.api.ingredients.IIngredientRenderer;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.ingredients.rendering.BatchRenderElement;
+import mezz.jei.api.ingredients.rendering.IIngredientRenderContext;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.common.Internal;
-import mezz.jei.common.config.IClientConfig;
-import mezz.jei.common.config.IJeiClientConfigs;
+import mezz.jei.common.config.IClientConfigs;
 import mezz.jei.common.gui.JeiGuiColors;
 import mezz.jei.common.gui.JeiGuiColors.GuiColor;
 import mezz.jei.common.gui.JeiTooltip;
@@ -167,24 +167,24 @@ public final class SafeIngredientUtil {
 		GuiGraphics guiGraphics,
 		IIngredientType<T> ingredientType,
 		IIngredientRenderer<T> ingredientRenderer,
-		List<BatchRenderElement<T>> elements
+		List<BatchRenderElement<T>> elements,
+		IIngredientRenderContext context
 	) {
 		if (CRASHING_INGREDIENT_BATCH_RENDERERS.contains(ingredientRenderer)) {
 			for (BatchRenderElement<T> element : elements) {
-				render(guiGraphics, ingredientRenderer, ingredientType, element);
+				render(guiGraphics, ingredientRenderer, ingredientType, element.ingredient(), element.x(), element.y(), context);
 			}
-			return;
-		}
-
-		try {
-			ingredientRenderer.renderBatch(guiGraphics, elements);
-		} catch (RuntimeException | LinkageError e) {
-			CRASHING_INGREDIENT_BATCH_RENDERERS.add(ingredientRenderer);
-			LOGGER.error(
-				"Caught an error while rendering a batch of Ingredients with ingredient renderer: {}",
-				ingredientRenderer.getClass(),
-				e
-			);
+		} else {
+			try {
+				ingredientRenderer.renderBatch(guiGraphics, elements, context);
+			} catch (RuntimeException | LinkageError e) {
+				CRASHING_INGREDIENT_BATCH_RENDERERS.add(ingredientRenderer);
+				LOGGER.error(
+					"Caught an error while rendering a batch of Ingredients with ingredient renderer: {}",
+					ingredientRenderer.getClass(),
+					e
+				);
+			}
 		}
 	}
 
@@ -193,18 +193,10 @@ public final class SafeIngredientUtil {
 		IIngredientRenderer<T> ingredientRenderer,
 		ITypedIngredient<T> typedIngredient,
 		int x,
-		int y
+		int y,
+		IIngredientRenderContext context
 	) {
-		render(guiGraphics, ingredientRenderer, typedIngredient.getType(), typedIngredient.getIngredient(), x, y);
-	}
-
-	public static <T> void render(
-		GuiGraphics guiGraphics,
-		IIngredientRenderer<T> ingredientRenderer,
-		IIngredientType<T> ingredientType,
-		BatchRenderElement<T> element
-	) {
-		render(guiGraphics, ingredientRenderer, ingredientType, element.ingredient(), element.x(), element.y());
+		render(guiGraphics, ingredientRenderer, typedIngredient.getType(), typedIngredient.getIngredient(), x, y, context);
 	}
 
 	public static <T> void render(
@@ -213,7 +205,8 @@ public final class SafeIngredientUtil {
 		IIngredientType<T> ingredientType,
 		T ingredient,
 		int x,
-		int y
+		int y,
+		IIngredientRenderContext context
 	) {
 		if (CRASHING_INGREDIENT_RENDERERS.contains(ingredient)) {
 			renderError(guiGraphics);
@@ -221,7 +214,7 @@ public final class SafeIngredientUtil {
 		}
 
 		try {
-			ingredientRenderer.render(guiGraphics, ingredient, x, y);
+			ingredientRenderer.render(guiGraphics, ingredient, x, y, context);
 		} catch (RuntimeException | LinkageError e) {
 			CRASHING_INGREDIENT_RENDERERS.add(ingredient);
 
@@ -237,9 +230,9 @@ public final class SafeIngredientUtil {
 	}
 
 	private static boolean shouldCatchRenderErrors() {
-		return Internal.getOptionalJeiClientConfigs()
-			.map(IJeiClientConfigs::getClientConfig)
-			.map(IClientConfig::isCatchRenderErrorsEnabled)
+		return Internal.getOptionalClientConfigs()
+			.map(IClientConfigs::getClientConfig)
+			.map(clientConfig -> clientConfig.catchRenderErrorsEnabled().get())
 			.orElse(false);
 	}
 
