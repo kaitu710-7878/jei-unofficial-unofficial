@@ -15,6 +15,13 @@
 
 ---
 
+### [15.75.0.212-jeiuu.2-beta4] - 2026-12-07 (Beta)
+#### 修正内容 (Fixes)
+- **インベントリ／クリエイティブタブ側ツールチップの描画欠損修正 (`GuiEventHandler`)**:
+  - バニラや他MODが `Screen.render` 内で積んだツールチップテキストが未フラッシュのまま JEI の `onDrawScreenPost`（`BookmarkChapterNavigation` 等）に持ち越されないよう、`GuiEventHandler.onDrawScreenPost` の先頭で `guiGraphics.flush()` を実行するようにしました。
+
+---
+
 ### [15.75.0.212-jeiuu.2-beta3] - 2026-12-07 (Beta)
 #### 修正内容 (Fixes)
 - **ツールチップ描画の終了時フラッシュによる文字欠損修正 & 起動時デバッグチェック削除 (`RenderHelper`, `JeiRuntime`)**:
@@ -472,6 +479,13 @@ To clearly trace the upstream JEI / JEIU base version, this mod adopts the follo
 `[Upstream JEI Version]-jeiuu.[JEIUU Revision]` (e.g. `15.59.0.212-jeiuu.2`, `15.59.0.212-jeiuu.4-beta9`)
 - **Upstream JEI Version** (`15.59.0.212`): Preserves the exact upstream JEI / JEIU release version as a baseline mark.
 - **JEIUU Revision** (`jeiuu.4-beta9`): Distinguishes and tracks fixes, optimizations, and release types (Alpha/Beta/Release) specific to this fork.
+
+---
+
+### [15.75.0.212-jeiuu.2-beta4] - 2026-12-07 (Beta)
+#### Fixes
+- **Fix Vanilla Inventory & Creative Tab Tooltip Text Loss (`GuiEventHandler`)**:
+  - Called `guiGraphics.flush()` at the start of `GuiEventHandler.onDrawScreenPost` so buffered tooltip text rendered during `Screen.render` (vanilla inventory, creative tabs, and other mods) is committed before JEI renders overlays or `BookmarkChapterNavigation`.
 
 ---
 

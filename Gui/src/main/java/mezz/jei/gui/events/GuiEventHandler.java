@@ -161,6 +161,8 @@ public class GuiEventHandler {
 			return;
 		}
 		Minecraft minecraft = Minecraft.getInstance();
+		// Commit any buffered vanilla/mod tooltip text from Screen.render before JEI draws overlays or chapter navigation.
+		guiGraphics.flush();
 
 		boolean mouseOverInputLayer = this.inputLayers.stream()
 			.anyMatch(inputLayer -> inputLayer.containsMouse(mouseX, mouseY));
