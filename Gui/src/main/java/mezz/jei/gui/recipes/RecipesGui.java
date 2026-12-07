@@ -354,13 +354,13 @@ public class RecipesGui extends Screen implements IRecipesGui, IRecipeFocusSourc
 
 		inputHandler = new InputGroup(
 			"RecipesGui",
-			new RecipeCategoryScrollInputHandler(this),
 			this.resizeInputHandler,
 			this.filterModeButton.createInputHandler(),
 			this.backNavigation.createInputHandler(),
 			this.forwardNavigation.createInputHandler(),
 			this.scrollbar,
 			this.layouts,
+			new RecipeCategoryScrollInputHandler(this),
 			new RecipeNavigationInputHandler(this),
 			optionButtons.createInputHandler(),
 			recipeGuiTabs,

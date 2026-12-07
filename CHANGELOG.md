@@ -15,6 +15,14 @@
 
 ---
 
+### [15.75.0.212-jeiuu.2-beta1] - 2026-12-07 (Beta)
+#### 修正内容 (Fixes)
+- **レシピ画面の `Shift + スクロール` によるタグ候補連動変更の修正 (`RecipesGui`, `RecipeLayoutWithExtras`)**:
+  - `RecipesGui` の `InputGroup` で `RecipeCategoryScrollInputHandler` が `layouts` より先に登録されていたため、レシピ入力スロット上の `Shift + スクロール` がカテゴリ切り替えに横取りされていた問題を修正しました。
+  - `RecipeLayoutWithExtras.CandidateScrollInputHandler` が `Shift + スクロール` 時に水平スクロール (`scrollDeltaX`) として送られるホイール入力にも対応するよう修正し、同じタグ候補を持つ複数スロットが `Shift + スクロール` で連動して切り替わるようにしました（`Ctrl + スクロール` は従来通り単一スロットのみ変更）。
+
+---
+
 ### [15.75.0.212-jeiuu.1] - 2026-12-07 (Release)
 #### 正式リリース (Release)
 - **上流 JEIU ベースの更新 (`15.59.0.212` → `15.75.0.212`)**:
@@ -456,6 +464,14 @@ To clearly trace the upstream JEI / JEIU base version, this mod adopts the follo
 `[Upstream JEI Version]-jeiuu.[JEIUU Revision]` (e.g. `15.59.0.212-jeiuu.2`, `15.59.0.212-jeiuu.4-beta9`)
 - **Upstream JEI Version** (`15.59.0.212`): Preserves the exact upstream JEI / JEIU release version as a baseline mark.
 - **JEIUU Revision** (`jeiuu.4-beta9`): Distinguishes and tracks fixes, optimizations, and release types (Alpha/Beta/Release) specific to this fork.
+
+---
+
+### [15.75.0.212-jeiuu.2-beta1] - 2026-12-07 (Beta)
+#### Fixes
+- **Fixed `Shift + Scroll` Synchronized Tag Candidate Selection (`RecipesGui`, `RecipeLayoutWithExtras`)**:
+  - Moved `RecipeCategoryScrollInputHandler` after `layouts` in `RecipesGui`'s `InputGroup` so `Shift + Scroll` over recipe input slots is no longer intercepted by category switching.
+  - Updated `RecipeLayoutWithExtras.CandidateScrollInputHandler` to fall back to `scrollDeltaX` when `scrollDeltaY == 0` (common for `Shift + Wheel` on Windows), enabling synchronized candidate switching across all slots sharing the same tag (`Ctrl + Scroll` continues to adjust only the hovered slot).
 
 ---
 

@@ -258,8 +258,9 @@ final class RecipeLayoutWithExtras<R> implements IRecipeLayoutWithButtons<R> {
 		@Override
 		public boolean scroll(double mouseX, double mouseY, double scrollDeltaX, double scrollDeltaY) {
 			boolean synchronizeFamily = Screen.hasShiftDown();
+			double scrollDelta = scrollDeltaY != 0 ? scrollDeltaY : scrollDeltaX;
 			if ((synchronizeFamily || Screen.hasControlDown()) &&
-				selections.scroll(recipeLayout, mouseX, mouseY, scrollDeltaY, synchronizeFamily)
+				selections.scroll(recipeLayout, mouseX, mouseY, scrollDelta, synchronizeFamily)
 			) {
 				return true;
 			}
