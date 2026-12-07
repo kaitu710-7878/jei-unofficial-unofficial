@@ -96,7 +96,19 @@ public class LazyRecipeLayoutList<T> implements IRecipeLayoutList {
 
 	private IRecipeLayoutWithButtons<T> createRecipeLayoutWithButtons(T recipe, @Nullable RecipeBookmark<?, ?> recipeBookmark) {
 		IRecipeLayoutDrawable<T> recipeLayout = recipeManager.createRecipeLayoutDrawableOrShowError(recipeCategory, recipe, focusGroup);
+		if (recipeBookmark == null) {
+			recipeBookmark = createRecipeBookmark(recipeLayout);
+		}
 		return recipeLayoutFactory.create(recipeLayout, recipeBookmark);
+	}
+
+	private @Nullable RecipeBookmark<?, ?> createRecipeBookmark(IRecipeLayoutDrawable<T> recipeLayout) {
+		IIngredientManager ingredientManager = Internal.getJeiRuntime().getIngredientManager();
+		return RecipeBookmark.create(
+			recipeLayout,
+			ingredientManager,
+			((mezz.jei.gui.recipes.RecipesGui) Internal.getJeiRuntime().getRecipesGui()).getRecipeTransferService()
+		);
 	}
 
 	@Override
@@ -146,12 +158,11 @@ public class LazyRecipeLayoutList<T> implements IRecipeLayoutList {
 	private boolean calculateNextResult(@Nullable AbstractContainerMenu container) {
 		boolean matchingCraftable = isMatchingCraftable(container);
 		Player player = Minecraft.getInstance().player;
-		IIngredientManager ingredientManager = Internal.getJeiRuntime().getIngredientManager();
 
 		while (unsortedIterator.hasNext()) {
 			T recipe = unsortedIterator.next();
 			IRecipeLayoutDrawable<T> recipeLayout = recipeManager.createRecipeLayoutDrawableOrShowError(recipeCategory, recipe, focusGroup);
-			RecipeBookmark<?, ?> recipeBookmark = RecipeBookmark.create(recipeLayout, ingredientManager, ((mezz.jei.gui.recipes.RecipesGui) Internal.getJeiRuntime().getRecipesGui()).getRecipeTransferService());
+			RecipeBookmark<?, ?> recipeBookmark = createRecipeBookmark(recipeLayout);
 			IRecipeLayoutWithButtons<T> next = recipeLayoutFactory.create(recipeLayout, recipeBookmark);
 
 			if (matchingCraftable) {
