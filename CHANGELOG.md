@@ -15,6 +15,14 @@
 
 ---
 
+### [15.75.0.212-jeiuu.3] - 2026-12-07 (Release)
+#### 正式リリース (Release)
+- **Mod追加クラフト方法などのレシピをブックマークキー (`A`) でレシピブックマークできない問題の修正 (`LazyRecipeLayoutList`)**:
+  - クラフト可能ソートが有効でない状態（対応する専用作業台を開いていない状態や Mod 追加クラフト方法のレシピ表示時など）で `directLayouts` 経由で生成された未ブックマークレシピに対し、`RecipeBookmark.create` が呼ばれず `recipeBookmark` が `null` のままになっていた不具合を修正しました。
+  - これにより、レシピ画面の完成品上でブックマークキー (`A`) を押した際に、加工に使用するブロックアイコン・個数表記・Shift 時のレシピツールチップを含むレシピブックマークが正しく登録されるようになりました（レシピ右横のブックマークボタン表示も復旧しています）。
+
+---
+
 ### [15.75.0.212-jeiuu.2] - 2026-12-07 (Release)
 #### 正式リリース (Release)
 - `2-beta1` 〜 `2-beta6` の不具合修正を統合した正式リリースです。
@@ -508,6 +516,14 @@ To clearly trace the upstream JEI / JEIU base version, this mod adopts the follo
 `[Upstream JEI Version]-jeiuu.[JEIUU Revision]` (e.g. `15.59.0.212-jeiuu.2`, `15.59.0.212-jeiuu.4-beta9`)
 - **Upstream JEI Version** (`15.59.0.212`): Preserves the exact upstream JEI / JEIU release version as a baseline mark.
 - **JEIUU Revision** (`jeiuu.4-beta9`): Distinguishes and tracks fixes, optimizations, and release types (Alpha/Beta/Release) specific to this fork.
+
+---
+
+### [15.75.0.212-jeiuu.3] - 2026-12-07 (Release)
+#### Release
+- **Fixed Recipe Bookmark Creation with Bookmark Key (`A`) for Modded Crafting Categories (`LazyRecipeLayoutList`)**:
+  - Fixed an issue where unbookmarked recipes created through the `directLayouts` path (when craftable sorting is inactive, such as viewing modded crafting recipes without their matching workstation open) left `recipeBookmark` as `null` instead of calling `RecipeBookmark.create`.
+  - Restored recipe bookmarking via the bookmark key (`A`) over recipe outputs (including the crafting station icon, output count overlay, and Shift recipe preview tooltip) as well as recipe bookmark button visibility.
 
 ---
 
