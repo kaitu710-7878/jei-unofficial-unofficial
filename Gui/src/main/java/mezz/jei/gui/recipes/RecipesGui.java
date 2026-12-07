@@ -1046,6 +1046,15 @@ public class RecipesGui extends Screen implements IRecipesGui, IRecipeFocusSourc
 			.flatMap(layout -> layout.getSlotUnderMouse(mouseX, mouseY).map(slot -> new RecipeGuiLayouts.RecipeLayoutUnderMouse(layout, slot)));
 	}
 
+	public Optional<IRecipeLayoutDrawable<?>> getOutputRecipeLayoutUnderMouse(double mouseX, double mouseY) {
+		if (!isOpen()) {
+			return Optional.empty();
+		}
+		return getRecipeLayoutWithSlotUnderMouse(mouseX, mouseY)
+			.filter(underMouse -> underMouse.slotUnderMouse().slot().getRole() == RecipeIngredientRole.OUTPUT)
+			.map(RecipeGuiLayouts.RecipeLayoutUnderMouse::layout);
+	}
+
 	public boolean selectInputCandidate(mezz.jei.api.gui.ingredient.IRecipeSlotDrawable slot, ITypedIngredient<?> candidate, boolean clear) {
 		for (IRecipeLayoutWithButtons<?> layout : logic.getVisibleRecipeLayoutsWithButtons(getRecipeLayoutsArea(area).getSize(), getParentContainerMenu())) {
 			if (layout instanceof RecipeLayoutWithExtras<?> extras && extras.selectInputCandidate(slot, candidate, clear)) {

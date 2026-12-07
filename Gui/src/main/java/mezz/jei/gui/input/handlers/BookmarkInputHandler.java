@@ -142,8 +142,16 @@ public class BookmarkInputHandler implements mezz.jei.common.input.IInputTarget 
 				.filter(clicked -> clicked.getElement().isVisible())
 				.findFirst();
 			if (focusIngredient.isPresent()) {
+				IRecipeLayoutDrawable<?> sourceLayout = recipesGui.getOutputRecipeLayoutUnderMouse(input.getMouseX(), input.getMouseY()).orElse(null);
 				return Optional.of(InputAction.run(() -> {
-					mezz.jei.gui.tree.CraftingTreeScreen.openForIngredient(screen, bookmarkList, focusIngredient.get().getTypedIngredient(), ingredientManager, forceNewTab);
+					mezz.jei.gui.tree.CraftingTreeScreen.openForIngredient(
+						screen,
+						bookmarkList,
+						focusIngredient.get().getTypedIngredient(),
+						ingredientManager,
+						forceNewTab,
+						sourceLayout
+					);
 					JeiClientSoundUtil.playClickSound();
 				}).within(focusIngredient.get()::isMouseOver));
 			}

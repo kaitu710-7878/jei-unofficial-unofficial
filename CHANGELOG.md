@@ -15,6 +15,13 @@
 
 ---
 
+### [15.75.0.212-jeiuu.2-beta6] - 2026-12-07 (Beta)
+#### 修正内容 (Fixes)
+- **レシピ画面からのクラフトツリー起動時タグ選択引継ぎ漏れ修正 (`BookmarkInputHandler`, `RecipesGui`)**:
+  - `JeiInputSetup` 上で `IngredientShortcutInputHandler` より先に登録されている `BookmarkInputHandler` 側でも、レシピ画面の出力スロットからクラフトツリーを開く際に選択中の `IRecipeLayoutDrawable`（`RecipesGui.getOutputRecipeLayoutUnderMouse`）を引き継ぐように修正しました。
+
+---
+
 ### [15.75.0.212-jeiuu.2-beta5] - 2026-12-07 (Beta)
 #### 修正内容 (Fixes)
 - **クラフトツリー初期素材・レシピ画面タグ選択引継ぎの修正 (`TreeRecipeBuilder`, `CraftingTreeScreen`, `IngredientShortcutInputHandler`)**:
@@ -487,6 +494,13 @@ To clearly trace the upstream JEI / JEIU base version, this mod adopts the follo
 `[Upstream JEI Version]-jeiuu.[JEIUU Revision]` (e.g. `15.59.0.212-jeiuu.2`, `15.59.0.212-jeiuu.4-beta9`)
 - **Upstream JEI Version** (`15.59.0.212`): Preserves the exact upstream JEI / JEIU release version as a baseline mark.
 - **JEIUU Revision** (`jeiuu.4-beta9`): Distinguishes and tracks fixes, optimizations, and release types (Alpha/Beta/Release) specific to this fork.
+
+---
+
+### [15.75.0.212-jeiuu.2-beta6] - 2026-12-07 (Beta)
+#### Fixes
+- **Pass Output Recipe Layout from `BookmarkInputHandler` When Opening Crafting Tree (`BookmarkInputHandler`, `RecipesGui`)**:
+  - Added `RecipesGui.getOutputRecipeLayoutUnderMouse` and used it in `BookmarkInputHandler` (which runs before `IngredientShortcutInputHandler` in `JeiInputSetup`) so tag/recipe selections on the recipe screen are preserved when opening the Crafting Tree.
 
 ---
 
