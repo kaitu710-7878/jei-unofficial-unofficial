@@ -15,6 +15,20 @@
 
 ---
 
+### [15.75.0.212-jeiuu.2] - 2026-12-07 (Release)
+#### 正式リリース (Release)
+- `2-beta1` 〜 `2-beta6` の不具合修正を統合した正式リリースです。
+  - **レシピ画面 `Shift + スクロール` によるタグ候補連動変更の修正 (`RecipesGui`, `RecipeLayoutWithExtras`)**:
+    - 入力スロット上での `Shift + スクロール` がカテゴリ切り替えに横取りされないようハンドラ順序を調整し、水平スクロール (`scrollDeltaX`) イベントにも対応することで、同一タグ候補を持つ複数スロットが連動して切り替わるようにしました。
+  - **お気に入りブックマークグループ表示時のツールチップ描画異常の暫定修正 (`RenderHelper`, `GuiEventHandler`, `PreviewTooltipComponent` 等)**:
+    - お気に入りグループ（`★`）表示時にバニラ／MOD／JEIのツールチップテキストが欠損・干渉する問題に対し、ツールチップ描画後の `graphics.flush()` および `onDrawScreenPost` 先頭での `guiGraphics.flush()` 等を追加して暫定修正しました（上流 JEIU 側で修正され次第、取り下げ予定です）。
+  - **クラフトツリー初期素材およびレシピ画面タグ選択引継ぎの修正 (`TreeRecipeBuilder`, `CraftingTreeScreen`, `BookmarkInputHandler`, `IngredientShortcutInputHandler`, `RecipesGui`)**:
+    - クラフトツリーのデフォルトタグ素材選択が辞書順最小（例: `acacia_planks`）になっていた問題を修正し、レシピスロットの先頭候補（例: `oak_planks`）を使用するようにしました。
+    - レシピ画面の出力スロットからクラフトツリーを開いた際、選択中のレシピとタグ素材（`Shift + スクロール` 等で変更した素材を含む）をツリー側に引き継ぐようにしました。
+  - **その他**: 上流ベース更新時に復活していた `JeiRuntime.debugSelfCheck` を削除しました。
+
+---
+
 ### [15.75.0.212-jeiuu.2-beta6] - 2026-12-07 (Beta)
 #### 修正内容 (Fixes)
 - **レシピ画面からのクラフトツリー起動時タグ選択引継ぎ漏れ修正 (`BookmarkInputHandler`, `RecipesGui`)**:
@@ -494,6 +508,20 @@ To clearly trace the upstream JEI / JEIU base version, this mod adopts the follo
 `[Upstream JEI Version]-jeiuu.[JEIUU Revision]` (e.g. `15.59.0.212-jeiuu.2`, `15.59.0.212-jeiuu.4-beta9`)
 - **Upstream JEI Version** (`15.59.0.212`): Preserves the exact upstream JEI / JEIU release version as a baseline mark.
 - **JEIUU Revision** (`jeiuu.4-beta9`): Distinguishes and tracks fixes, optimizations, and release types (Alpha/Beta/Release) specific to this fork.
+
+---
+
+### [15.75.0.212-jeiuu.2] - 2026-12-07 (Release)
+#### Release
+- Official release consolidating all bug fixes from `2-beta1` through `2-beta6`:
+  - **Fixed `Shift + Scroll` Synchronized Tag Candidate Selection (`RecipesGui`, `RecipeLayoutWithExtras`)**:
+    - Adjusted `InputGroup` ordering and added `scrollDeltaX` fallback so `Shift + Scroll` over recipe input slots switches all slots sharing the same tag in sync without being intercepted by category switching.
+  - **Workaround for Bookmark Favorites Chapter Tooltip Corruption (`RenderHelper`, `GuiEventHandler`, `PreviewTooltipComponent`, etc.)**:
+    - Added `flush()` calls after `renderTooltipInternal` and at the start of `GuiEventHandler.onDrawScreenPost` (plus `PreviewTooltipComponent` etc.) to prevent buffered vanilla/mod/JEI tooltip text from being corrupted when the Favorites (`★`) bookmark chapter is active (intended to be reverted once fixed upstream in JEIU).
+  - **Fixed Crafting Tree Default Tag Ingredient & Recipe GUI Tag Selection Carryover (`TreeRecipeBuilder`, `CraftingTreeScreen`, `BookmarkInputHandler`, `IngredientShortcutInputHandler`, `RecipesGui`)**:
+    - Fixed `TreeRecipeBuilder.pickDeterministicIngredient` picking the lexicographically smallest key (e.g., `acacia_planks`) instead of the slot's default first ingredient (e.g., `oak_planks`).
+    - Passed the hovered output `IRecipeLayoutDrawable` from both `BookmarkInputHandler` and `IngredientShortcutInputHandler` so tag/recipe selections made on the recipe screen are preserved in the Crafting Tree.
+  - **Cleanup**: Removed `JeiRuntime.debugSelfCheck` (`[Bug5SelfCheck]`) reintroduced by the upstream base update.
 
 ---
 
