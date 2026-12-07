@@ -1,5 +1,6 @@
 package mezz.jei.gui.overlay.bookmarks;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import mezz.jei.api.recipe.transfer.IRecipeTransferError;
@@ -64,22 +65,29 @@ public class PreviewTooltipComponent<R> implements ClientTooltipComponent, Toolt
 
 	@Override
 	public void renderImage(Font font, int x, int y, GuiGraphics guiGraphics) {
+		// Flush buffered tooltip text before recipe/item rendering alters depth/shader/scissor state.
+		guiGraphics.flush();
 		if (interactive) {
 			int mouseX = (int) this.mouseX;
 			int mouseY = (int) this.mouseY;
 			drawable.setPosition(x + 2, y + 5);
 			drawable.drawRecipe(guiGraphics, mouseX, mouseY);
+			guiGraphics.flush();
+			RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 			return;
 		}
 		PoseStack pose = guiGraphics.pose();
 		pose.pushPose();
-		{
+		try {
 			pose.translate(x + 2, y + 5, 0);
 			drawable.setPosition(0, 0);
 			drawable.drawRecipe(guiGraphics, 0, 0);
 			drawTransferError(guiGraphics, x, y);
+		} finally {
+			pose.popPose();
+			guiGraphics.flush();
+			RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 		}
-		pose.popPose();
 	}
 
 	private void drawTransferError(GuiGraphics guiGraphics, int mouseX, int mouseY) {

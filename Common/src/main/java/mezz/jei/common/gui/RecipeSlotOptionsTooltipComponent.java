@@ -45,6 +45,7 @@ public final class RecipeSlotOptionsTooltipComponent implements ClientTooltipCom
 
 	@Override
 	public void renderImage(Font font, int x, int y, GuiGraphics guiGraphics) {
+		guiGraphics.flush();
 		List<FormattedCharSequence> lines = getLines(font);
 		for (int i = 0; i < lines.size(); i++) {
 			FormattedCharSequence line = lines.get(i);

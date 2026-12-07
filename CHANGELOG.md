@@ -15,6 +15,13 @@
 
 ---
 
+### [15.75.0.212-jeiuu.2-beta2] - 2026-12-07 (Beta)
+#### 修正内容 (Fixes)
+- **お気に入り欄等のレシピプレビュー付きツールチップにおけるテキスト描画異常の修正 (`PreviewTooltipComponent`, `IngredientsTooltipComponent`, `RecipeChainPreviewTooltipComponent`, `RecipeSlotOptionsTooltipComponent`, `RenderHelper`)**:
+  - ツールチップのテキスト (`renderText`) が `GuiGraphics` のバッファに溜まったまま `renderImage` 内のレシピ・アイテム描画によってフラッシュされると、シェーダーカラーや深度・クリッピング状態の影響でアイテム名の一部または全部・タブ表示等が欠損・隠蔽される不具合を防ぐため、ツールチップ描画前後および各 `ClientTooltipComponent.renderImage` 開始時に `guiGraphics.flush()` を実行し描画状態をリセットするよう一時対策を追加しました。
+
+---
+
 ### [15.75.0.212-jeiuu.2-beta1] - 2026-12-07 (Beta)
 #### 修正内容 (Fixes)
 - **レシピ画面の `Shift + スクロール` によるタグ候補連動変更の修正 (`RecipesGui`, `RecipeLayoutWithExtras`)**:
@@ -464,6 +471,13 @@ To clearly trace the upstream JEI / JEIU base version, this mod adopts the follo
 `[Upstream JEI Version]-jeiuu.[JEIUU Revision]` (e.g. `15.59.0.212-jeiuu.2`, `15.59.0.212-jeiuu.4-beta9`)
 - **Upstream JEI Version** (`15.59.0.212`): Preserves the exact upstream JEI / JEIU release version as a baseline mark.
 - **JEIUU Revision** (`jeiuu.4-beta9`): Distinguishes and tracks fixes, optimizations, and release types (Alpha/Beta/Release) specific to this fork.
+
+---
+
+### [15.75.0.212-jeiuu.2-beta2] - 2026-12-07 (Beta)
+#### Fixes
+- **Temporary Fix for Tooltip Text Clipping/Corruption with Favorite/Recipe Preview Tooltips (`PreviewTooltipComponent`, `IngredientsTooltipComponent`, `RecipeChainPreviewTooltipComponent`, `RecipeSlotOptionsTooltipComponent`, `RenderHelper`)**:
+  - Flushed buffered `GuiGraphics` draws before tooltip rendering and at the start/end of `ClientTooltipComponent.renderImage` (along with shader color reset) so buffered tooltip text (`renderText`) is committed before recipe/item preview rendering alters depth, shader color, or scissor state.
 
 ---
 

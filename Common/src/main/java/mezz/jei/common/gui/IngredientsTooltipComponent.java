@@ -90,6 +90,7 @@ public class IngredientsTooltipComponent implements ClientTooltipComponent, Tool
 
 	@Override
 	public void renderImage(Font font, int x, int y, GuiGraphics guiGraphics) {
+		guiGraphics.flush();
 		for (int i = 0; i < ingredients.size(); i++) {
 			int elementX = INGREDIENT_PADDING + x + ((i % MAX_INGREDIENTS_PER_ROW) * INGREDIENT_SIZE);
 			int elementY = INGREDIENT_PADDING + y + ((i / MAX_INGREDIENTS_PER_ROW) * INGREDIENT_SIZE);

@@ -85,6 +85,7 @@ public class RenderHelper implements IPlatformRenderHelper {
 		ClientTooltipPositioner positioner, ItemStack stack) {
 		ItemStack previous = graphics.tooltipStack;
 		try {
+			graphics.flush();
 			graphics.tooltipStack = stack;
 			graphics.renderTooltipInternal(font, components, x, y, positioner);
 		} finally {
@@ -181,6 +182,7 @@ public class RenderHelper implements IPlatformRenderHelper {
 		}
 		guiGraphics.tooltipStack = stack;
 		try {
+			guiGraphics.flush();
 			List<ClientTooltipComponent> components = gatherTooltipComponents(stack, elements, x, screen.width, screen.height, font);
 			guiGraphics.renderTooltipInternal(font, components, x, y, positioner);
 		} finally {
