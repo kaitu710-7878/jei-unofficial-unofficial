@@ -461,17 +461,28 @@ public final class CraftingTreeScreen extends Screen {
 	}
 
 	public static void openForIngredient(Screen parent, BookmarkList bookmarks, ITypedIngredient<?> target, IIngredientManager ingredientManager, boolean forceNewTab) {
+		openForIngredient(parent, bookmarks, target, ingredientManager, forceNewTab, null);
+	}
+
+	public static void openForIngredient(
+		Screen parent,
+		BookmarkList bookmarks,
+		ITypedIngredient<?> target,
+		IIngredientManager ingredientManager,
+		boolean forceNewTab,
+		@Nullable IRecipeLayoutDrawable<?> sourceLayout
+	) {
 		ensureActiveSessionLoaded();
 		BookmarkIngredientKey key = BookmarkItemMetadataFactory.createPermutationKey(target, ingredientManager);
 		boolean willCreateNewTab = forceNewTab || findIngredientSession(key, ingredientManager) == null;
 		if (willCreateNewTab && sessionHistory.size() >= MAX_SESSION_HISTORY) {
 			openTabLimitDialog(parent, bookmarks, ingredientManager, deletedKey -> {
 				deleteTabForReplacement(deletedKey, ingredientManager);
-				Minecraft.getInstance().setScreen(new CraftingTreeScreen(parent, bookmarks, target, BigInteger.ONE, null, ingredientManager, null, forceNewTab));
+				Minecraft.getInstance().setScreen(new CraftingTreeScreen(parent, bookmarks, target, BigInteger.ONE, null, ingredientManager, null, forceNewTab, sourceLayout));
 			});
 			return;
 		}
-		CraftingTreeScreen screen = new CraftingTreeScreen(parent, bookmarks, target, BigInteger.ONE, null, ingredientManager, null, forceNewTab);
+		CraftingTreeScreen screen = new CraftingTreeScreen(parent, bookmarks, target, BigInteger.ONE, null, ingredientManager, null, forceNewTab, sourceLayout);
 		Minecraft.getInstance().setScreen(screen);
 	}
 
@@ -648,6 +659,20 @@ public final class CraftingTreeScreen extends Screen {
 		@Nullable String preferredTabId,
 		boolean forceNewTab
 	) {
+		this(parentScreen, bookmarks, targetIngredient, targetAmount, targetRecipeOverride, ingredientManager, preferredTabId, forceNewTab, null);
+	}
+
+	public CraftingTreeScreen(
+		@Nullable Screen parentScreen,
+		BookmarkList bookmarks,
+		ITypedIngredient<?> targetIngredient,
+		BigInteger targetAmount,
+		@Nullable ResourceLocation targetRecipeOverride,
+		IIngredientManager ingredientManager,
+		@Nullable String preferredTabId,
+		boolean forceNewTab,
+		@Nullable IRecipeLayoutDrawable<?> sourceLayout
+	) {
 		super(Component.translatable("jei.tree.title"));
 		ensureActiveSessionLoaded();
 		this.parentScreen = parentScreen;
@@ -670,7 +695,28 @@ public final class CraftingTreeScreen extends Screen {
 			this.tabId = java.util.UUID.randomUUID().toString();
 		}
 
+		if (sourceLayout != null) {
+			applySourceLayout(sourceLayout, effectiveIng, currentKey);
+		}
 		rebuildTreeMath();
+		if (sourceLayout != null) {
+			saveSession();
+		}
+	}
+
+	private void applySourceLayout(
+		IRecipeLayoutDrawable<?> sourceLayout,
+		ITypedIngredient<?> effectiveIng,
+		BookmarkIngredientKey rootKey
+	) {
+		TreeRecipeBuilder.RecipeInfo<?> info = TreeRecipeBuilder.createFromLayout(sourceLayout, effectiveIng);
+		if (info == null) {
+			return;
+		}
+		this.uncraftedKeys.remove(rootKey);
+		this.prunedKeys.remove(rootKey);
+		this.targetRecipeOverride = info.recipeUid();
+		applyCyclingCustomInputs(sourceLayout, info, rootKey);
 	}
 
 	private static @Nullable TreeSession findGroupSession(int gid) {

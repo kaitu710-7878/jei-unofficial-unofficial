@@ -157,13 +157,20 @@ public class IngredientShortcutInputHandler implements IInputTarget {
 				.filter(c -> c.getElement().isVisible())
 				.findFirst();
 			if (clicked.isPresent()) {
+				IRecipeLayoutDrawable<?> sourceLayout = recipesGui.isOpen()
+					? recipesGui.getRecipeLayoutWithSlotUnderMouse(input.getMouseX(), input.getMouseY())
+						.filter(underMouse -> underMouse.slotUnderMouse().slot().getRole() == RecipeIngredientRole.OUTPUT)
+						.map(RecipeGuiLayouts.RecipeLayoutUnderMouse::layout)
+						.orElse(null)
+					: null;
 				return Optional.of(InputAction.run(() -> {
 					mezz.jei.gui.tree.CraftingTreeScreen.openForIngredient(
 						screen,
 						(mezz.jei.gui.bookmarks.BookmarkList) Internal.getJeiRuntime().getBookmarkManager(),
 						clicked.get().getTypedIngredient(),
 						ingredientManager,
-						forceNewTab
+						forceNewTab,
+						sourceLayout
 					);
 					JeiClientSoundUtil.playClickSound();
 				}).within(clicked.get()::isMouseOver).when(clicked.get().getElement()::isVisible));

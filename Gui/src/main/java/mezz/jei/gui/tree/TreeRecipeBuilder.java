@@ -453,24 +453,9 @@ public final class TreeRecipeBuilder {
 	}
 
 	private static Optional<ITypedIngredient<?>> pickDeterministicIngredient(IRecipeSlotView slot, IIngredientManager ingredientManager) {
-		List<ITypedIngredient<?>> all = slot.getAllIngredients().toList();
-		if (all.isEmpty()) {
-			return slot.getDisplayedIngredient();
-		}
-		if (all.size() == 1) {
-			return Optional.of(all.get(0));
-		}
-		ITypedIngredient<?> best = all.get(0);
-		String bestKey = BookmarkItemMetadataFactory.createPermutationKey(best, ingredientManager).stableKey();
-		for (int i = 1; i < all.size(); i++) {
-			ITypedIngredient<?> cand = all.get(i);
-			String candKey = BookmarkItemMetadataFactory.createPermutationKey(cand, ingredientManager).stableKey();
-			if (candKey.compareTo(bestKey) < 0) {
-				best = cand;
-				bestKey = candKey;
-			}
-		}
-		return Optional.of(best);
+		return slot.getAllIngredients()
+			.findFirst()
+			.or(slot::getDisplayedIngredient);
 	}
 
 	public static boolean isSyntheticRecipeUid(@Nullable ResourceLocation uid) {

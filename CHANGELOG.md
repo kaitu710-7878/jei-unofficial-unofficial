@@ -15,6 +15,14 @@
 
 ---
 
+### [15.75.0.212-jeiuu.2-beta5] - 2026-12-07 (Beta)
+#### 修正内容 (Fixes)
+- **クラフトツリー初期素材・レシピ画面タグ選択引継ぎの修正 (`TreeRecipeBuilder`, `CraftingTreeScreen`, `IngredientShortcutInputHandler`)**:
+  - `TreeRecipeBuilder.pickDeterministicIngredient` が辞書順最小（例: 木材タグで常に `acacia_planks`）を選んでしまっていた不具合を修正し、スロットの先頭候補（レシピのデフォルト材料、例: `oak_planks`）を使用するようにしました。
+  - レシピ画面（`RecipesGui`）で出力スロット上からクラフトツリーを開いた場合、そのレシピレイアウト（`Shift + スクロール` などで選択したタグ素材を含む）をツリー側に引き継ぐようにしました。
+
+---
+
 ### [15.75.0.212-jeiuu.2-beta4] - 2026-12-07 (Beta)
 #### 修正内容 (Fixes)
 - **インベントリ／クリエイティブタブ側ツールチップの描画欠損修正 (`GuiEventHandler`)**:
@@ -479,6 +487,14 @@ To clearly trace the upstream JEI / JEIU base version, this mod adopts the follo
 `[Upstream JEI Version]-jeiuu.[JEIUU Revision]` (e.g. `15.59.0.212-jeiuu.2`, `15.59.0.212-jeiuu.4-beta9`)
 - **Upstream JEI Version** (`15.59.0.212`): Preserves the exact upstream JEI / JEIU release version as a baseline mark.
 - **JEIUU Revision** (`jeiuu.4-beta9`): Distinguishes and tracks fixes, optimizations, and release types (Alpha/Beta/Release) specific to this fork.
+
+---
+
+### [15.75.0.212-jeiuu.2-beta5] - 2026-12-07 (Beta)
+#### Fixes
+- **Fix Crafting Tree Default Tag Ingredient & Preserve Recipe GUI Tag Selection (`TreeRecipeBuilder`, `CraftingTreeScreen`, `IngredientShortcutInputHandler`)**:
+  - Fixed `TreeRecipeBuilder.pickDeterministicIngredient` picking the lexicographically smallest key (e.g., always `acacia_planks` for `#minecraft:planks`) instead of the recipe slot's default first ingredient (e.g., `oak_planks`).
+  - Passed the hovered `IRecipeLayoutDrawable` when opening the Crafting Tree from a recipe output slot in `RecipesGui`, preserving the displayed/scrolled tag ingredients in the tree.
 
 ---
 
