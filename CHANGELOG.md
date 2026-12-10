@@ -15,6 +15,15 @@
 
 ---
 
+### [15.75.0.212-jeiuu.4] - 2026-12-10 (Release)
+#### 正式リリース (Release)
+- **自動クラフト (`Shift + C`) が初回以降ブロックされる問題の修正 (`ClientInputHandler`, `BookmarkInputHandler`)**:
+  - `15.75.0.212` への更新に伴う入力システム刷新時に、`ClientInputHandler` から自動クラフトキーのロック解除・クリア処理（`onKeyboardKeyReleased` の `releaseAutoCraftingInput` および `onGuiChanged` の `clearAutoCraftingInputs`）が欠落していた問題を修正しました。
+  - これにより、自動クラフトを1度実行したあとや別画面で押したあとも、Minecraft を再起動せずに連続して `Shift + C` による自動クラフトを実行できるようになりました。
+  - あわせて、`BookmarkInputHandler` でマウス入力に割り当てた場合でも実行後にキーロックが解除されるよう修正しました。
+
+---
+
 ### [15.75.0.212-jeiuu.3] - 2026-12-07 (Release)
 #### 正式リリース (Release)
 - **Mod追加クラフト方法などのレシピをブックマークキー (`A`) でレシピブックマークできない問題の修正 (`LazyRecipeLayoutList`)**:
@@ -516,6 +525,15 @@ To clearly trace the upstream JEI / JEIU base version, this mod adopts the follo
 `[Upstream JEI Version]-jeiuu.[JEIUU Revision]` (e.g. `15.59.0.212-jeiuu.2`, `15.59.0.212-jeiuu.4-beta9`)
 - **Upstream JEI Version** (`15.59.0.212`): Preserves the exact upstream JEI / JEIU release version as a baseline mark.
 - **JEIUU Revision** (`jeiuu.4-beta9`): Distinguishes and tracks fixes, optimizations, and release types (Alpha/Beta/Release) specific to this fork.
+
+---
+
+### [15.75.0.212-jeiuu.4] - 2026-12-10 (Release)
+#### Release
+- **Fixed Auto-Crafting (`Shift + C`) Getting Blocked After First Activation (`ClientInputHandler`, `BookmarkInputHandler`)**:
+  - Restored `BookmarkAutoCraftingActivator.clearAutoCraftingInputs()` in `ClientInputHandler.onGuiChanged()` and `BookmarkAutoCraftingActivator.releaseAutoCraftingInput(...)` in `ClientInputHandler.onKeyboardKeyReleased(...)`, which were omitted during the `15.75.0.212` input refactor.
+  - Auto-crafting via `Shift + C` now works repeatedly without requiring a Minecraft restart after the first activation.
+  - Also ensured mouse-bound auto-crafting inputs in `BookmarkInputHandler` release their claim after execution.
 
 ---
 
