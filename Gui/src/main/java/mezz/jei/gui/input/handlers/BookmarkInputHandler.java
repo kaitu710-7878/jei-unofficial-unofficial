@@ -250,7 +250,8 @@ public class BookmarkInputHandler implements mezz.jei.common.input.IInputTarget 
 					.orElse(false);
 				if (handled) {
 					JeiClientSoundUtil.playClickSound();
-				} else {
+				}
+				if (!handled || release.isMouseInput()) {
 					BookmarkAutoCraftingActivator.releaseAutoCraftingInput(release.getKey());
 				}
 			})

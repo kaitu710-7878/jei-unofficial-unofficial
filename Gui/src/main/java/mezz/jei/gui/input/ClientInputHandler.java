@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import mezz.jei.common.input.IInternalKeyMappings;
 import mezz.jei.common.input.UserInput;
 import mezz.jei.common.input.interaction.IInputInteraction;
+import mezz.jei.gui.bookmarks.hotkeys.BookmarkAutoCraftingActivator;
 import mezz.jei.gui.util.GuiEventListenerUtil;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -25,6 +26,7 @@ public class ClientInputHandler {
 	}
 
 	public void onGuiChanged() {
+		BookmarkAutoCraftingActivator.clearAutoCraftingInputs();
 		characterSuppressionKey = null;
 		controller.screenChanged();
 	}
@@ -66,7 +68,9 @@ public class ClientInputHandler {
 
 	/** Allows later IME commits that arrive without another key press. */
 	public void onKeyboardKeyReleased(int keyCode, int scanCode) {
-		if (InputConstants.getKey(keyCode, scanCode).equals(characterSuppressionKey)) {
+		InputConstants.Key releasedKey = InputConstants.getKey(keyCode, scanCode);
+		BookmarkAutoCraftingActivator.releaseAutoCraftingInput(releasedKey);
+		if (releasedKey.equals(characterSuppressionKey)) {
 			characterSuppressionKey = null;
 		}
 	}
