@@ -1,0 +1,193 @@
+package mezz.jei.gui.overlay.elements;
+
+import mezz.jei.api.gui.drawable.IDrawable;
+import mezz.jei.api.ingredients.IIngredientHelper;
+import mezz.jei.api.ingredients.IIngredientRenderer;
+import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.recipe.IFocus;
+import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.api.runtime.IRecipesGui;
+import mezz.jei.common.gui.JeiTooltip;
+import mezz.jei.common.input.IInternalKeyMappings;
+import mezz.jei.common.util.BigIntMath;
+import mezz.jei.gui.bookmarks.BookmarkCandidateTooltipHelper;
+import mezz.jei.gui.bookmarks.BookmarkCandidateTooltipState;
+import mezz.jei.gui.bookmarks.BookmarkDisplayEntry;
+import mezz.jei.gui.bookmarks.BookmarkIngredientKey;
+import mezz.jei.gui.bookmarks.BookmarkList;
+import mezz.jei.gui.bookmarks.IBookmark;
+import mezz.jei.gui.bookmarks.chain.RecipeChainItem;
+import mezz.jei.common.input.UserInput;
+import mezz.jei.common.input.interaction.InputAction;
+import mezz.jei.gui.overlay.bookmarks.BookmarkAmountFormatter;
+import mezz.jei.gui.overlay.ingredients.IngredientGridTooltipHelper;
+import mezz.jei.gui.util.FocusUtil;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import org.jetbrains.annotations.Nullable;
+
+import java.math.BigInteger;
+import java.text.NumberFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+public class ProjectedBookmarkElement<T> implements IElement<T> {
+	private final IElement<T> delegate;
+	private final BookmarkDisplayEntry<?> displayEntry;
+	private final BookmarkCandidateTooltipState permutationTooltipState;
+	private final Optional<BookmarkList> bookmarks;
+	private final List<BookmarkIngredientKey> permutationKeys;
+
+	public ProjectedBookmarkElement(IElement<T> delegate, BookmarkDisplayEntry<?> displayEntry) {
+		this(delegate, displayEntry, null);
+	}
+
+	public ProjectedBookmarkElement(
+		IElement<T> delegate,
+		BookmarkDisplayEntry<?> displayEntry,
+		BookmarkList bookmarks
+	) {
+		this.delegate = delegate;
+		this.displayEntry = displayEntry;
+		this.bookmarks = Optional.ofNullable(bookmarks);
+		this.permutationTooltipState = bookmarks == null ? new BookmarkCandidateTooltipState() : bookmarks.getCandidateTooltipState();
+		this.permutationKeys = List.copyOf(displayEntry.metadata().permutations());
+	}
+
+	@Override
+	public ITypedIngredient<T> getTypedIngredient() {
+		return delegate.getTypedIngredient();
+	}
+
+	@Override
+	public Optional<IBookmark> getBookmark() {
+		return delegate.getBookmark();
+	}
+
+	@Override
+	public @Nullable IDrawable createRenderOverlay() {
+		return delegate.createRenderOverlay();
+	}
+
+	@Override
+	public void show(IRecipesGui recipesGui, FocusUtil focusUtil, List<RecipeIngredientRole> roles) {
+		List<IFocus<?>> focuses = focusUtil.createFocuses(getTypedIngredient(), roles);
+		recipesGui.show(focuses);
+	}
+
+	public boolean handleShowRecipeClick(
+		UserInput input,
+		IInternalKeyMappings keyBindings,
+		IRecipesGui recipesGui,
+		FocusUtil focusUtil
+	) {
+		if (!displayEntry.metadata().type().isGraphOutput() || !input.is(keyBindings.getLeftClick())) {
+			return false;
+		}
+		if (!input.isSimulate()) {
+			delegate.show(recipesGui, focusUtil, List.of(RecipeIngredientRole.OUTPUT));
+		}
+		return true;
+	}
+
+	@Override
+	public void getTooltip(JeiTooltip tooltip, IngredientGridTooltipHelper tooltipHelper, IIngredientRenderer<T> ingredientRenderer, IIngredientHelper<T> ingredientHelper) {
+		ITypedIngredient<T> typedIngredient = createTooltipIngredient(getTypedIngredient(), ingredientHelper, displayEntry);
+		boolean showToggleInputCatalyst = displayEntry.metadata().type().isGraphInput() ||
+			displayEntry.metadata().type().isNonConsumable();
+		tooltipHelper.getIngredientTooltip(
+			tooltip,
+			typedIngredient,
+			ingredientRenderer,
+			ingredientHelper,
+			true,
+			showToggleInputCatalyst
+		);
+		addBookmarkAmountTooltip(tooltip);
+		addPermutationTooltip(tooltip);
+		if (delegate instanceof RecipeBookmarkElement<?, ?> recipeBookmarkElement) {
+			recipeBookmarkElement.addRecipeTooltipFeatures(tooltip);
+		}
+	}
+
+	private void addBookmarkAmountTooltip(JeiTooltip tooltip) {
+		BigInteger amount = displayEntry.recipeChainItem()
+			.map(RecipeChainItem::bigCalculatedAmount)
+			.orElseGet(displayEntry.metadata()::bigAmount);
+		if (amount != null && amount.compareTo(BigIntMath.ONE) > 0) {
+			String formatted = BookmarkAmountFormatter.formatTypedAmount(amount, getTypedIngredient().getType().getUid());
+			MutableComponent comp;
+			if (BigIntMath.isLongExact(amount) && amount.compareTo(BigInteger.valueOf(1_000)) >= 0) {
+				String exact = NumberFormat.getInstance(Locale.US).format(amount.longValue());
+				boolean isFluid = BookmarkAmountFormatter.usesFluidAmountUnits(getTypedIngredient().getType().getUid());
+				String unitSuffix = isFluid ? " mB" : "";
+				comp = Component.translatable("jei.tooltip.bookmark.amount", formatted + " (" + exact + unitSuffix + ")");
+			} else {
+				comp = Component.translatable("jei.tooltip.bookmark.amount", formatted);
+			}
+			tooltip.add(comp.withStyle(ChatFormatting.GRAY));
+		}
+	}
+
+	private void addPermutationTooltip(JeiTooltip tooltip) {
+		bookmarks.ifPresent(list -> getBookmark().ifPresent(bookmark -> BookmarkCandidateTooltipHelper.addTo(
+			tooltip, permutationTooltipState, permutationKeys,
+			() -> list.getCandidateSource(bookmark))));
+	}
+
+	@Override
+	public boolean isVisible() {
+		return delegate.isVisible();
+	}
+
+	@Override
+	public Optional<InputAction> prepareAction(UserInput input, IInternalKeyMappings keyBindings) {
+		return delegate.prepareAction(input, keyBindings);
+	}
+
+	@Override
+	public Optional<Long> getCheatGiveAmount() {
+		Optional<Long> chainAmount = displayEntry.recipeChainItem()
+			.map(RecipeChainItem::calculatedAmount)
+			.filter(amount -> amount > 0);
+		if (chainAmount.isPresent()) {
+			return chainAmount;
+		}
+		if (displayEntry.metadata().isDefault()) {
+			return Optional.empty();
+		}
+		long amount = displayEntry.metadata().amount();
+		return amount > 0 ? Optional.of(amount) : Optional.empty();
+	}
+
+	@Override
+	public void tick() {
+		delegate.tick();
+	}
+
+	static <T> ITypedIngredient<T> createTooltipIngredient(
+		ITypedIngredient<T> typedIngredient,
+		IIngredientHelper<T> ingredientHelper,
+		BookmarkDisplayEntry<?> entry
+	) {
+		if (!BookmarkAmountFormatter.usesFluidAmountUnits(typedIngredient.getType().getUid())) {
+			return typedIngredient;
+		}
+		long amount = entry.recipeChainItem()
+			.map(RecipeChainItem::calculatedAmount)
+			.orElseGet(entry.metadata()::amount);
+		if (amount <= 0) {
+			return typedIngredient;
+		}
+		try {
+			long safeAmount = Math.min((long) Integer.MAX_VALUE, Math.max(1L, amount));
+			T ingredient = ingredientHelper.copyWithAmount(typedIngredient.getIngredient(), safeAmount);
+			return mezz.jei.common.ingredients.TypedIngredient.createUnvalidated(typedIngredient.getType(), ingredient);
+		} catch (Throwable ignored) {
+			return typedIngredient;
+		}
+	}
+
+}

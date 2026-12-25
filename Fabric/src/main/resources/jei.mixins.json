@@ -1,0 +1,26 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "mezz.jei.fabric.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+  ],
+  "client": [
+    "AmecsKeyModifiersEarlyInitMixin",
+    "AbstractContainerScreenMixin",
+    "ClientPacketListenerRecipeUpdateMixin",
+    "ClientPacketListenerRespawnMixin",
+    "ContainerEventHandlerMixin",
+    "EffectRenderingInventoryScreenMixin",
+    "GuiGraphicsMixin",
+    "KeyboardHandlerMixin",
+    "KeyBindsListEntryMixin",
+    "KeyBindsScreenMixin",
+    "MinecraftMixin",
+    "OptionsMixin",
+    "ScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

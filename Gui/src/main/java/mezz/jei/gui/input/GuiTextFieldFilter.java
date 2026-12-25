@@ -1,0 +1,195 @@
+package mezz.jei.gui.input;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import mezz.jei.common.Internal;
+import mezz.jei.common.config.IClientConfig;
+import mezz.jei.common.gui.JeiGuiColors;
+import mezz.jei.common.gui.JeiGuiColors.GuiColor;
+import mezz.jei.common.gui.elements.ScalableDrawable;
+import mezz.jei.common.gui.textures.Textures;
+import mezz.jei.common.util.ImmutableRect2i;
+import mezz.jei.common.util.TextHistory;
+import mezz.jei.gui.input.focus.GuiKeyboardFocus;
+import mezz.jei.gui.overlay.ISearchField;
+import mezz.jei.gui.search.ISearchCompletionProvider;
+import mezz.jei.gui.search.SearchCompletionOverlay;
+import mezz.jei.gui.search.SearchSyntaxHighlighter;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
+
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+
+public class GuiTextFieldFilter extends EditBox implements ISearchField {
+	private static final int maxSearchLength = 128;
+	private static final TextHistory history = new TextHistory();
+
+	private final BooleanSupplier filterEmpty;
+	private final IClientConfig clientConfig;
+
+	private ImmutableRect2i area;
+	private final ScalableDrawable background;
+	private ImmutableRect2i backgroundBounds;
+
+	private final GuiKeyboardFocus keyboardFocus;
+
+	private final SearchCompletionOverlay completionOverlay;
+
+	public GuiTextFieldFilter(BooleanSupplier filterEmpty, IClientConfig clientConfig, ISearchCompletionProvider searchCompletionProvider, GuiKeyboardFocus keyboardFocus) {
+		this(filterEmpty, clientConfig, searchCompletionProvider, keyboardFocus, Component.translatable("gui.jei.search"));
+	}
+
+	public GuiTextFieldFilter(BooleanSupplier filterEmpty, IClientConfig clientConfig, ISearchCompletionProvider searchCompletionProvider, GuiKeyboardFocus keyboardFocus, Component message) {
+		this(filterEmpty, clientConfig, searchCompletionProvider, keyboardFocus, message, false);
+	}
+
+	protected GuiTextFieldFilter(BooleanSupplier filterEmpty, IClientConfig clientConfig, ISearchCompletionProvider searchCompletionProvider,
+		GuiKeyboardFocus keyboardFocus, Component message, boolean recipeRoles) {
+		super(Minecraft.getInstance().font, 0, 0, 0, 0, message);
+		this.filterEmpty = filterEmpty;
+		this.clientConfig = clientConfig;
+		this.keyboardFocus = keyboardFocus;
+
+		setMaxLength(maxSearchLength);
+		this.area = ImmutableRect2i.EMPTY;
+		Textures textures = Internal.getTextures();
+		this.background = textures.getSearchBackground();
+		this.completionOverlay = new SearchCompletionOverlay(
+			searchCompletionProvider,
+			textures.getCompletionOverlayBackground(),
+			() -> clientConfig.maxSearchCompletionRows().get(), recipeRoles
+		);
+		this.backgroundBounds = ImmutableRect2i.EMPTY;
+		setBordered(false);
+		setFormatter(new SearchSyntaxHighlighter(filterEmpty, this::getValue, searchCompletionProvider, recipeRoles)::format);
+	}
+
+	@Override
+	public void updateBounds(ImmutableRect2i area) {
+		this.backgroundBounds = area;
+		setX(area.getX() + 4);
+		setY(area.getY() + (area.getHeight() - 8) / 2);
+		this.width = Math.max(0, area.getWidth() - 12);
+		this.height = area.getHeight();
+		this.area = area;
+		this.completionOverlay.updateBounds(area);
+	}
+
+	public ImmutableRect2i getArea() {
+		return this.area;
+	}
+
+	@Override
+	public void setValue(String filterText) {
+		if (!filterText.equals(getValue())) {
+			super.setValue(filterText);
+		}
+		int color = JeiGuiColors.getColor(GuiColor.SEARCH_FIELD_TEXT);
+		if (filterEmpty.getAsBoolean()) {
+			color = JeiGuiColors.getColor(GuiColor.SEARCH_FIELD_ERROR_TEXT);
+		}
+		setTextColor(color);
+	}
+
+	public Optional<String> getHistory(TextHistory.Direction direction) {
+		String currentText = getValue();
+		return history.get(direction, currentText);
+	}
+
+	@Override
+	public boolean isMouseOver(double mouseX, double mouseY) {
+		return area.contains(mouseX, mouseY);
+	}
+
+	/** Selects this search field for typing. */
+	public void focus() {
+		keyboardFocus.focus(this);
+	}
+
+	@Override
+	public void clearFocus() {
+		keyboardFocus.clear(this);
+	}
+
+	@Override
+	public void setFocused(boolean focused) {
+		if (isFocused() != focused) {
+			super.setFocused(focused);
+			if (!focused)
+				hideCompletion();
+			history.add(getValue());
+		}
+	}
+
+	@Override
+	public void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
+		drawBackground(guiGraphics);
+		drawForeground(guiGraphics, mouseX, mouseY, partialTicks);
+	}
+
+	public void drawBackground(GuiGraphics guiGraphics) {
+		if (this.isVisible()) {
+			RenderSystem.setShaderColor(1, 1, 1, 1);
+			background.draw(guiGraphics, this.backgroundBounds);
+		}
+	}
+
+	public void drawForeground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTicks) {
+		super.renderWidget(guiGraphics, mouseX, mouseY, partialTicks);
+	}
+
+	public void updateCompletion(int mouseX, int mouseY) {
+		if (clientConfig.searchCompletionEnabled().get() && isFocused()) {
+			completionOverlay.update(getValue(), getCursorPosition());
+			completionOverlay.updateLayout(mouseX, mouseY);
+		} else {
+			completionOverlay.close();
+		}
+	}
+
+	public void drawCompletion(GuiGraphics guiGraphics) {
+		completionOverlay.draw(guiGraphics);
+	}
+
+	public void hideCompletion() {
+		completionOverlay.close();
+	}
+
+	public boolean isCompletionVisible() {
+		return isFocused() && completionOverlay.isVisible();
+	}
+
+	public boolean hasSelectedCompletion() {
+		return isCompletionVisible() && completionOverlay.hasExplicitSelection(getValue(), getCursorPosition());
+	}
+
+	public boolean hasSelectableCompletion() {
+		return isCompletionVisible() && completionOverlay.hasSelectableCandidate();
+	}
+
+	public void moveCompletion(int delta) {
+		completionOverlay.moveSelection(delta);
+	}
+
+	public void scrollCompletion(int delta) {
+		completionOverlay.scroll(delta);
+	}
+
+	public void acceptCompletion() {
+		completionOverlay.accept(this);
+	}
+
+	public void closeCompletion() {
+		completionOverlay.dismiss(getValue(), getCursorPosition());
+	}
+
+	public boolean handleCompletionClick(double mouseX, double mouseY) {
+		return completionOverlay.handleMouseClicked(mouseX, mouseY, this);
+	}
+
+	public boolean isCompletionMouseOver(double mouseX, double mouseY) {
+		return completionOverlay.isMouseOver(mouseX, mouseY);
+	}
+}

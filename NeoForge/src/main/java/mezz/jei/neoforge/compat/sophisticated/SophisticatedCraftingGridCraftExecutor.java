@@ -1,0 +1,67 @@
+package mezz.jei.neoforge.compat.sophisticated;
+
+import mezz.jei.common.bookmarks.ICraftingGridCraftExecutor;
+import mezz.jei.neoforge.compat.CompatUtil;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Optional auto-crafting executor for Sophisticated Backpacks / Storage crafting upgrades.
+ * Loaded only when SophisticatedCore is installed.
+ */
+public class SophisticatedCraftingGridCraftExecutor implements ICraftingGridCraftExecutor {
+	private static final int MAX_MULTIPLIER = 64;
+
+	public static Optional<SophisticatedCraftingGridCraftExecutor> createIfLoaded() {
+		return CompatUtil.createIfLoaded(
+			"net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase",
+			SophisticatedCraftingGridCraftExecutor::new
+		);
+	}
+
+	private SophisticatedCraftingGridCraftExecutor() {
+	}
+
+	@Override
+	public boolean canHandle(AbstractContainerMenu menu) {
+		return SophisticatedCraftingGridAccess.find(menu).isPresent();
+	}
+
+	@Override
+	public int craft(ServerPlayer player, int containerId, @Nullable ResourceLocation recipeId, List<ItemStack> targetStacks, int multiplier) {
+		AbstractContainerMenu menu = player.containerMenu;
+		var grid = SophisticatedCraftingGridAccess.prepareGrid(player, containerId, recipeId, targetStacks);
+		if (grid.isEmpty()) {
+			return 0;
+		}
+		var access = grid.get();
+
+		Slot resultSlot = access.getResultSlot();
+		int remaining = multiplier == 0 ? MAX_MULTIPLIER : Math.min(MAX_MULTIPLIER, Math.max(1, multiplier));
+		int crafted = 0;
+		while (remaining > 0) {
+			if (resultSlot.getItem().isEmpty()) {
+				break;
+			}
+			ItemStack moved = menu.quickMoveStack(player, resultSlot.index);
+			if (moved.isEmpty()) {
+				// The result could not be merged into storage/player inventory; stop and keep the grid as-is.
+				break;
+			}
+			crafted++;
+			remaining--;
+		}
+		if (crafted > 0) {
+			player.getInventory().setChanged();
+			menu.broadcastChanges();
+		}
+		return crafted;
+	}
+}

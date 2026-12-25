@@ -1,0 +1,48 @@
+package mezz.jei.neoforge;
+
+import mezz.jei.api.constants.ModIds;
+import mezz.jei.common.bookmarks.CraftingGridFillExecutors;
+import mezz.jei.common.bookmarks.CraftingGridCraftExecutors;
+import mezz.jei.common.bookmarks.ServerBookmarkPullTransfers;
+import mezz.jei.common.config.IServerConfig;
+import mezz.jei.common.util.MinecraftLocaleSupplier;
+import mezz.jei.common.util.Translator;
+import mezz.jei.neoforge.compat.ae2.Ae2BookmarkPullTransferHandler;
+import mezz.jei.neoforge.compat.ae2.Ae2CraftingGridCraftExecutor;
+import mezz.jei.neoforge.compat.sophisticated.SophisticatedCraftingGridCraftExecutor;
+import mezz.jei.neoforge.compat.sophisticated.SophisticatedCraftingGridFillExecutor;
+import mezz.jei.neoforge.config.ServerConfig;
+import mezz.jei.neoforge.events.PermanentEventSubscriptions;
+import mezz.jei.neoforge.network.NetworkHandler;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
+
+@Mod(ModIds.JEI_ID)
+public class JustEnoughItems {
+
+	public JustEnoughItems(IEventBus modEventBus, Dist dist) {
+		Translator.setLocaleSupplier(new MinecraftLocaleSupplier());
+		IEventBus eventBus = NeoForge.EVENT_BUS;
+		PermanentEventSubscriptions subscriptions = new PermanentEventSubscriptions(eventBus, modEventBus);
+
+		IServerConfig serverConfig = ServerConfig.register(subscriptions);
+
+		NetworkHandler networkHandler = new NetworkHandler("3", serverConfig);
+		networkHandler.registerPacketHandlers(subscriptions);
+		Ae2BookmarkPullTransferHandler.createIfLoaded()
+			.ifPresent(ServerBookmarkPullTransfers::registerHandler);
+		Ae2CraftingGridCraftExecutor.createIfLoaded()
+			.ifPresent(CraftingGridCraftExecutors::registerExecutor);
+		SophisticatedCraftingGridCraftExecutor.createIfLoaded()
+			.ifPresent(CraftingGridCraftExecutors::registerExecutor);
+		SophisticatedCraftingGridFillExecutor.createIfLoaded()
+			.ifPresent(CraftingGridFillExecutors::registerExecutor);
+
+		JustEnoughItemsClientSafeRunner clientSafeRunner = new JustEnoughItemsClientSafeRunner(networkHandler, subscriptions);
+		if (dist.isClient()) {
+			clientSafeRunner.registerClient();
+		}
+	}
+}

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "jei-client-tests",
+  "version": "1.0.0",
+  "name": "JEI Fabric Client Tests",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "mezz.jei.fabric.test.JeiFabricClientTests"
+    ],
+    "jei_mod_plugin": [
+      "mezz.jei.fabric.test.IngredientDecoratorClientGameTest",
+      "mezz.jei.fabric.test.BookmarkManagerClientGameTest",
+      "mezz.jei.fabric.test.RecipeSourceIdsClientTest"
+    ]
+  },
+  "mixins": [
+    "jei-client-tests.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": "*",
+    "fabric-api": "*",
+    "jei": "*"
+  },
+  "suggests": {
+    "amecsapi": ">=${amecsVersionFabric}",
+    "amecs_key_modifiers": ">=${amecsKeyModifiersVersionFabric}"
+  }
+}
