@@ -103,8 +103,15 @@ public class IngredientListRenderer {
 				}
 				ITypedIngredient<?> typedIngredient = element.getTypedIngredient();
 				IIngredientType<?> ingredientType = typedIngredient.getType();
+				Object renderIngredient = typedIngredient.getIngredient();
+				if (element instanceof mezz.jei.gui.overlay.elements.ProjectedBookmarkElement<?> &&
+					renderIngredient instanceof net.minecraft.world.item.ItemStack stack &&
+					stack.getCount() > 1
+				) {
+					renderIngredient = stack.copyWithCount(1);
+				}
 				ImmutableRect2i renderArea = ingredientListSlot.getRenderArea();
-				BatchRenderElement<?> batchRenderElement = new BatchRenderElement<>(typedIngredient.getIngredient(), renderArea.x(), renderArea.y());
+				BatchRenderElement<?> batchRenderElement = new BatchRenderElement<>(renderIngredient, renderArea.x(), renderArea.y());
 				renderElementsByType.put(ingredientType, batchRenderElement);
 				IDrawable renderOverlay = element.createRenderOverlay();
 				if (renderOverlay != null) {
